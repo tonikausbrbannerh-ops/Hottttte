@@ -1,6 +1,6 @@
 const scope = self.registration.scope;
 const cachePrefix = `hotteai-shell:${scope}:`;
-const cacheName = `${cachePrefix}3.1.4`;
+const cacheName = `${cachePrefix}3.1.5`;
 const shell = ['./', './index.html', './manifest.webmanifest', './icon.png']
   .map(path => new URL(path, scope).href);
 

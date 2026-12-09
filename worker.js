@@ -145,7 +145,7 @@ function auditEquations(text){
  }return found;
 }
 
-const VERSION='3.1.4';
+const VERSION='3.1.5';
 const GROQ={name:'Groq',base:BASE};
 const FALLBACKS=[
  {name:'Cerebras', base:'https://api.cerebras.ai/v1',key:'CEREBRAS_API_KEY', model:'CEREBRAS_MODEL'},
@@ -314,23 +314,35 @@ function addGroqSources(message,sources){
   }
  }
 }
+// The app login and the availability of an upstream model are independent.
 async function health(req,env,origin,fallbacks,visionModel){
- let primaryReady=false;
+ let primary={state:'not_configured',httpStatus:null,message:'GROQ_API_KEY fehlt in den Runtime-Secrets.'};
  if(env.GROQ_API_KEY){
+  const signal=deadlineSignal(req,9000);
   try{
    const response=await fetch(GROQ.base+'/models',{
-    headers:requestHeaders(env.GROQ_API_KEY),signal:deadlineSignal(req,9000),redirect:'error'
+    headers:requestHeaders(env.GROQ_API_KEY),signal,redirect:'error'
    });
+   const status=response.status;
    if(response.ok){
     const data=await response.json();
-    primaryReady=Array.isArray(data.data)&&data.data.some(model=>MODELS.has(model.id));
+    const models=Array.isArray(data?.data)?data.data.filter(model=>MODELS.has(model?.id)).map(model=>model.id):[];
+    primary=models.length?{state:'ready',httpStatus:status,models,message:'Groq-Modellliste erreichbar; Chat-Kontingent nicht separat getestet.'}:{state:'no_model',httpStatus:status,message:'Groq erreichbar, aber kein unterstütztes GPT-OSS-Modell gefunden.'};
+   }else{
+    const state=({401:'invalid_key',403:'forbidden',429:'rate_limited'})[status]||(status>=500?'provider_error':'http_error');
+    const messages={invalid_key:'Groq lehnt den API-Schlüssel ab (HTTP 401).',forbidden:'Groq verweigert den Zugriff (HTTP 403).',rate_limited:'Groq-Kontingent erreicht (HTTP 429).',provider_error:'Groq-Serverfehler (HTTP '+status+').',http_error:'Groq-Modellabfrage fehlgeschlagen (HTTP '+status+').'};
+    primary={state,httpStatus:status,message:messages[state]};
+    const retry=response.headers.get('retry-after');
+    if(status===429&&retry&&/^\d{1,8}$/.test(retry))primary.retryAfterSeconds=Number(retry);
    }
-  }catch{}
+  }catch{
+   primary=signal.aborted?{state:'timeout',httpStatus:null,message:'Zeitlimit bei Groq erreicht.'}:{state:'network_or_response_error',httpStatus:null,message:'Groq nicht erreichbar oder Modellliste ungültig.'};
+  }
  }
- if(!primaryReady&&!fallbacks.length&&!visionModel)return json(origin,{error:'Groq-Zugang nicht gültig oder nicht verfügbar.'},502);
+ const primaryReady=primary.state==='ready';
  return json(origin,{
   ok:true,version:VERSION,calculator:true,web:env.ENABLE_WEB==='true'&&primaryReady?'full':'wiki',
-  primaryReady,fallbackProviders:fallbacks.map(provider=>provider.name),imageAnalysis:!!visionModel
+  primaryReady,primary,fallbackProviders:fallbacks.map(provider=>provider.name),imageAnalysis:!!visionModel
  });
 }
 
@@ -564,7 +576,8 @@ export default {async fetch(req,env){
   return json(origin,await answer(req,env,body,backends));
  }catch(error){
   return json(origin,{
-   error:error.requestStatus||error.status?error.message:'Serverfehler. Konfiguration prüfen.'
+   error:error.requestStatus||error.status?error.message:'Serverfehler. Konfiguration prüfen.',
+   ...(Number.isInteger(error.status)?{providerHttpStatus:error.status}:{})
   },error.requestStatus||(error.status===429?429:error.status===408?504:502));
  }
 }};
