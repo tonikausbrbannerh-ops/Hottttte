@@ -71,7 +71,7 @@ async function analyzeImage(req,env,model){
  const url='https://generativelanguage.googleapis.com/v1beta/models/'+encodeURIComponent(model)+':generateContent';
  const payload={
   method:'POST',
-  headers:{'Content-Type':'application/json','x-goog-api-key':backend.key},
+  headers:{'Content-Type':'application/json','x-goog-api-key':backend.key.trim()},
   body:JSON.stringify({
    contents:[{role:'user',parts:[{text:input.query.trim()},{inlineData:{mimeType:'image/jpeg',data:input.image}}]}],
    generationConfig:{maxOutputTokens:1600}
@@ -138,6 +138,18 @@ function addGroqSources(message,sources){
   }
  }
 }
+async function checkGroqReachability(signal){
+ try{
+  const response=await fetch(GROQ.base+'/models',{
+   method:'GET',redirect:'manual',signal:AbortSignal.any([signal,AbortSignal.timeout(2500)])
+  });
+  void response.body?.cancel().catch(()=>{});
+  return {state:'reachable',httpStatus:response.status};
+ }catch{
+  return {state:'unreachable',httpStatus:null};
+ }
+}
+
 // The app login and the availability of an upstream model are independent.
 async function checkModels(backend,models,signal){
  const configured={provider:backend.name,model:backend.model,httpStatus:null,checkedAt:Date.now(),cost:backend.cost};
@@ -163,6 +175,13 @@ async function checkModels(backend,models,signal){
  }catch(error){
   const failure=providerFailure(error);
   if(!failure)throw error;
+  if(backend.name===GROQ.name&&failure.kind==='network'&&failure.httpStatus===null&&!signal.aborted){
+   const reachability=await checkGroqReachability(signal);
+   const detail=reachability.state==='reachable'
+    ? 'Kontrollabruf ohne Schlüssel erreicht Groq (HTTP '+reachability.httpStatus+'). Der authentifizierte Abruf ist fehlgeschlagen.'
+    : 'Kontrollabruf ohne Schlüssel erhält vom Worker aus ebenfalls keine HTTP-Antwort.';
+   return {...configured,...failure,reachability,message:failure.message+' '+detail};
+  }
   return {...configured,...failure,...(failure.retryAt&&{retryAfterSeconds:Math.max(0,Math.ceil((failure.retryAt-Date.now())/1000))})};
  }
 }

@@ -53,7 +53,7 @@ export function getBackends(env, body, fallbacks = getFallbacks(env)) {
 }
 
 export function requestHeaders(key) {
-  return {Authorization: 'Bearer ' + key, 'Content-Type': 'application/json'};
+  return {Authorization: 'Bearer ' + key.trim(), 'Content-Type': 'application/json'};
 }
 
 export function providerError(status, message, metadata = {}) {
@@ -178,7 +178,10 @@ function httpError(backend, status, data) {
   const httpStatus = status.httpStatus;
   let state = 'http_error';
   let message = backend.name + '-Anfrage fehlgeschlagen (HTTP ' + httpStatus + ').';
-  if (httpStatus === 402 || hardQuotaCodes.has(code)) {
+  if (httpStatus >= 300 && httpStatus < 400) {
+    state = 'unexpected_redirect';
+    message = backend.name + ' hat eine unerwartete Weiterleitung gesendet (HTTP ' + httpStatus + ').';
+  } else if (httpStatus === 402 || hardQuotaCodes.has(code)) {
     state = 'quota_exhausted';
     message = backend.name + ': Kontingent oder Guthaben erschöpft (HTTP ' + httpStatus + ').';
   } else if (httpStatus === 429) {
@@ -236,7 +239,7 @@ export function waitForRetry(delay, signal) {
 
 async function cooldownKey(backend) {
   if (!backend.key) return null;
-  const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(backend.key)));
+  const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(backend.key.trim())));
   return backend.name + ':' + Array.from(hash, byte => byte.toString(16).padStart(2, '0')).join('');
 }
 
@@ -279,13 +282,20 @@ export async function providerCooldown(backend, now = Date.now()) {
 }
 
 export async function providerJson(backend, url, options, {recordSuccessfulQuota = true} = {}) {
-  const key = await cooldownKey(backend);
   if (options.signal?.aborted) throw transportError(backend, options.signal);
+  const credential = backend.key?.trim();
+  if (backend.key && (!/^[\x21-\x7e]+$/.test(credential) || /['"]/.test(credential))) {
+    const message = backend.name + ': API-Schlüssel hat ein ungültiges Format. Hinterlege den Schlüssel allein, in einer Zeile und ohne Anführungszeichen.';
+    throw providerError(401, message, {
+      kind: 'configuration', providerStatus: publicStatus(backend, 'configuration', message, null, {state: 'invalid_key_format'})
+    });
+  }
+  const key = await cooldownKey(backend);
   const cooldown = checkCooldown(key, backend, Date.now());
   if (cooldown) throw cooldown;
   let response;
   try {
-    response = await fetch(url, {...options, redirect: 'error'});
+    response = await fetch(url, {...options, redirect: 'manual'});
   } catch {
     throw transportError(backend, options.signal);
   }
