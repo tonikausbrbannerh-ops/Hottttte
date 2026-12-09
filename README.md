@@ -47,4 +47,4 @@ Die Modelle haben einen begrenzten Kontext, können falsche Antworten geben und 
 ## Prüfstatus
 
 JavaScript-Syntax per Node geprüft. Die Oberfläche und Modellanbindung sind implementiert; ein vollständiger Browser-/Inferenztest war in der Erstellungsumgebung nicht möglich (Browser-Navigation blockiert). Die Ausführung auf dem iPhone und die tatsächliche Modellqualität müssen daher noch praktisch geprüft werden.
-HotteAI 2.0 Cloud Edition
+HotteAI 3.0 Cloud Edition
