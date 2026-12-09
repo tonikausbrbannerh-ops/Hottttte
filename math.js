@@ -1,4 +1,4 @@
-export const VERSION='3.2.3';
+export const VERSION='3.2.4';
 
 // Exact rational arithmetic, bounded to prevent oversized computation.
 function gcd(a,b){a=a<0n?-a:a;b=b<0n?-b:b;while(b){[a,b]=[b,a%b]}return a||1n}
@@ -95,10 +95,11 @@ function finance(fields){if(fields.length!==9)throw Error('Genau 9 Werte: Mitarb
 function benchmarkFields(q){const a=q.match(/^Ich beschäftige (vier|zwei|drei|fünf|sechs|\d+) Mitarbeiter mit jeweils (\d+(?:[,.]\d+)?) Wochenstunden und (\d+(?:[,.]\d+)?) € Bruttostundenlohn\. Arbeitgebernebenkosten betragen pauschal (\d+(?:[,.]\d+)?) %\. Nur (\d+(?:[,.]\d+)?) % der bezahlten Arbeitszeit sind abrechenbar\. Kunden zahlen (\d+(?:[,.]\d+)?) € netto pro Stunde\. Zusätzlich entstehen monatlich (\d+(?:[,.]\d+)?) € Fixkosten und (\d+(?:[,.]\d+)?) € Fahrtkosten\.\s*(?:Rechne mit (\d+) Wochen\.\s*)?Berechne Jahresumsatz, sämtliche Personalkosten, Gesamtkosten, Jahresgewinn vor Steuern, Gewinnmarge und den kostendeckenden Kundenstundensatz\.\s*(?:Verwende zwingend dein Rechenwerkzeug und überprüfe sämtliche Ergebnisse\.)?$/i);if(!a)return null;return [({vier:4,zwei:2,drei:3,fünf:5,sechs:6})[a[1].toLowerCase()]||a[1],...a.slice(2,9),a[9]||'52'].map(String)}
 export function directAnswer(q){if(/^!finanz\b/i.test(q))return finance(q.replace(/^!finanz\s*/i,'').split(';').map(s=>s.trim()));const fields=benchmarkFields(q);if(fields)return finance(fields);const explicit=/^!rechnen\b/i.test(q);const natural=explicit?null:naturalMath(q);if(!explicit&&!natural)return null;const expressions=explicit?q.replace(/^!rechnen\s*/i,'').split(/[;\n]+/).map(x=>x.trim()).filter(Boolean):[natural];if(!expressions.length||expressions.length>20)throw Error('1–20 Ausdrücke, durch Semikolon getrennt');const calculations=expressions.map(expression=>({expression,result:calculate(expression)}));return {text:'## Rechenergebnisse\n\n'+calculations.map(x=>'- '+x.expression+(x.result.startsWith('≈ ')?' **'+x.result+'**':' = **'+x.result+'**')).join('\n')+'\n\nNicht endende rationale Dezimalzahlen erscheinen als Bruch mit Näherungswert. Näherungswerte werden nur bei sicherer Rundung auf 20 Nachkommastellen ausgegeben. Punkt vor Strich; eine Wurzel ohne Klammer gilt nur für die unmittelbar folgende Zahl. Der direkte Rechner liefert das Ergebnis, derzeit keinen ausführlichen Rechenweg.',finish:'stop',sources:[],calculations,notes:['Direkter Rechner: keine KI-Schätzung.'],totalTokens:0,version:VERSION}}
 const auditGrouping=' \u00a0\u2007\u2009\u202f';
+const auditRemoveGrouping=new RegExp(`[${auditGrouping}]`,'g');
 const auditOperators=new Map([['−','-'],['–','-'],['×','*'],['·','*'],['⋅','*'],['÷','/']]);
 const auditNumeral='(?:\\d+(?:\\.\\d+)?|\\.\\d+)';
 const auditResult=new RegExp(`^[+-]?${auditNumeral}$`);
-const auditSimpleDivision=new RegExp(`^[+-]?${auditNumeral}/[+-]?${auditNumeral}$`);
+const auditSimpleDivision=new RegExp(`^(?:[+-] )?${auditNumeral} / (?:[+-] )?${auditNumeral}$`);
 
 function auditSide(text,commaDecimal){
  const integer=`(?:\\d{1,3}(?:[${auditGrouping}]\\d{3})+|${commaDecimal?'\\d{1,3}(?:\\.\\d{3})+|':''}\\d+)`;
@@ -114,7 +115,7 @@ function auditSide(text,commaDecimal){
   number.lastIndex=index;
   const numeric=number.exec(text);
   if(numeric){
-   let normalized=numeric[0].replace(new RegExp(`[${auditGrouping}]`,'g'),'');
+   let normalized=numeric[0].replace(auditRemoveGrouping,'');
    if(commaDecimal)normalized=normalized.replaceAll('.','').replace(',','.');
    tokens.push(normalized);index=number.lastIndex;unitAllowed=true;continue;
   }
@@ -143,8 +144,8 @@ function auditReading(left,right,shown,commaDecimal){
  if(rhs.tokens.length>2||!auditResult.test(printed)||rhs.tokens.length===2&&!/^[+-]$/.test(rhs.tokens[0]))return;
  const shownPlaces=printed.split('.')[1]?.length||0;
  try{
-  const [lo,hi]=parseInterval(expression,Math.max(40,shownPlaces+4));
   const actual=R(printed),margin=rational(1n,2n*10n**BigInt(shownPlaces));
+  const [lo,hi]=parseInterval(expression,Math.max(40,shownPlaces+4));
   const cmp=(a,b)=>a[0]*b[1]-b[0]*a[1];
   if(cmp(hi,minus(actual,margin))>=0n&&cmp(lo,plus(actual,margin))<=0n)return false;
   const places=Math.min(20,Math.max(shownPlaces,2)),expected=de(lo,places);
@@ -152,7 +153,7 @@ function auditReading(left,right,shown,commaDecimal){
   const exact=cmp(lo,hi)===0n;
   return {shown,expression,expected:exact?expected:'≈ '+expected,result:exact?resultString(lo):'≈ '+fixed(lo,20)};
  }catch(error){
-  if(error.message==='Division durch null'&&auditSimpleDivision.test(lhs.tokens.join(''))){
+  if(error.message==='Division durch null'&&auditSimpleDivision.test(expression)){
    return {shown,expression,expected:'Nicht definiert (Division durch null)',result:'Nicht definiert'};
   }
   return false;
@@ -170,9 +171,10 @@ function auditSegment(segment){
  for(const variant of variants){
   const shown=variant.replace(/(?<![\p{L}\d.,)²³])(\*\*|__)(?!\s)(.+?\S|\S)\1(?![\p{L}\d(])/gu,'$2')
    .replace(/^(?:#{1,6}\s+)?[\p{L}][\p{L}\p{M}\p{Zs}\t.,()–-]{0,110}:\s*/u,'')
-   .replace(/^(?:damit ergibt sich|daraus folgt|das ergibt|also|somit)\s+/i,'')
+   .replace(/^(?:damit ergibt sich|daraus folgt|das ergibt|es gilt|also|somit)\s+/i,'')
    .replace(/\s*\((?:gerundet|auf \d+ nachkommastellen gerundet)\)\s*$/i,'')
    .replace(/[.?!]$/,'').trim();
+  if(/(?<!\d)\d{4}-\d{1,2}-\d{1,2}(?!\d)/.test(shown))continue;
   const sides=shown.split('=');
   if(sides.length!==2)continue;
   for(const commaDecimal of [true,false]){
@@ -199,10 +201,12 @@ export function auditEquations(text){
   if(marker){fence=marker[1];continue}
   if(line.length>700||/^(?: {4}|\t)/.test(line)||!line.includes('='))continue;
   // A continuation on another line is not a standalone equality.
-  if(/^\s*[+−–-]\s+\d/.test(line)&&/[\d)]\s*(?:€|EUR|h|Std\.?)?\s*$/.test(lines[index-1]||''))continue;
-  if(/^\s*[+−–×·⋅÷*/^]\s*[\d(]/.test(lines[index+1]||''))continue;
+  if(/^\s*[+−–-]\s+\d/.test(line)&&/[\d)](?:\s*(?:\p{L}{1,12}\.?|€))?\s*$/u.test(lines[index-1]||''))continue;
+  const next=lines[index+1]||'';
+  if(!next.includes('=')&&/^\s*[+−–×·⋅÷*/^-]\s*[\d(]/.test(next))continue;
   const row=line.trim();
-  const cells=/^\|[^|]*\|.*$/u.test(row)&&row.endsWith('|')&&!row.includes('\\|')?row.slice(1,-1).split('|'):[row];
+  const table=/^\|[^|]+\|[^|]+\|$/.test(row)||/^\|\s.+\s\|$/.test(row)||/^\|[^|]+(?:\|[^|]+){2,}\|$/.test(row);
+  const cells=table&&!row.includes('\\|')?row.slice(1,-1).split('|'):[row];
   for(const cell of cells){
    const segments=cell.includes(';')&&!/[()]/.test(cell)?cell.split(';'):[cell];
    for(const segment of segments){
