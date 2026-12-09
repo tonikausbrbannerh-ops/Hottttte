@@ -561,23 +561,27 @@ async function answer(req,env,body,backends,{restored,checkpoint},progress){
    }catch(error){notes.push('Gegenprüfung nicht abgeschlossen: '+error.message)}
   }
   if(!text.trim()&&result.message?.tool_calls?.length)notes.push('Werkzeuggrenze erreicht. Bitte Frage aufteilen.');
-  const mismatches=auditEquations(text);
-  if(mismatches.length){
+  // The final line of a length-limited chunk may end in the middle of a number.
+  const completeLines=finish==='length'?text.slice(0,text.lastIndexOf('\n')+1):text;
+  const mismatches=auditEquations(completeLines);
+  const rejectedDraft=mismatches.length>0;
+  if(rejectedDraft){
    text='## Rechenprüfung: Widerspruch entdeckt\n\nDie KI hat eine Antwort mit mindestens einer rechnerisch falschen Gleichung erzeugt. Der Entwurf wird nicht als Ergebnis ausgegeben. (Bei absichtlich falschen Beispielen kann diese Prüfung ebenfalls auslösen.)\n\n| Erkannte Gleichung | Rechnerisch richtiges Ergebnis |\n|---|---:|\n'+mismatches.map(x=>'| '+x.shown.replaceAll('|','/')+' | '+x.expected+' |').join('\n')+'\n\nBitte formuliere die Rechnung eindeutig oder verwende `!rechnen` bzw. `!finanz`. Andere Teile der Antwort wurden nicht vollständig geprüft.';
    finish='stop';
    notes.push('Deterministische Gleichungsprüfung: '+mismatches.length+' Widerspruch/Widersprüche; fehlerhafter KI-Entwurf verworfen.');
   }
-  if(calculations.length){
+  if(finish!=='length'&&calculations.length){
    const visible=calculations.slice(0,20);
    text+='\n\n## Tatsächliche Rechner-Ergebnisse (Server)\n\n'+visible.map(x=>'- '+x.expression+' = '+x.result).join('\n')+(calculations.length>visible.length?'\nWeitere Ergebnisse im Werkzeugprotokoll.':'')+'\n\nDiese Werte wurden berechnet. Ob alle Ausdrücke zur ursprünglichen Aufgabe passen, ist nicht vollständig verifiziert.';
   }
-  if(!calculations.length&&!mismatches.length&&/berechn|rechen|kalkul|finanzplan|geschäftsplan|gewinnmarge|jahresumsatz|stundenlohn/i.test(originalUserText)){
+  if(finish!=='length'&&!calculations.length&&!rejectedDraft&&/berechn|rechen|kalkul|finanzplan|geschäftsplan|gewinnmarge|jahresumsatz|stundenlohn/i.test(originalUserText)){
    text='**Prüfstatus: Keine Rechner-Ergebnisse vorhanden. Die folgenden Zahlen sind nicht werkzeugverifiziert.**\n\n'+text;
   }
   notes.unshift('Antwortanbieter: '+provider+'.',calculations.length
    ?'Tatsächlich vom Server ausgeführte Berechnungen: '+calculations.length+'. Die Ausdrücke und die übrige KI-Antwort sind nicht vollständig auf fachliche Richtigkeit geprüft.'
    :'Keine tatsächlichen Rechenwerkzeug-Ergebnisse in diesem Aufruf. KI-Antwort nicht mathematisch verifiziert.');
-  return {status:200,data:{text,finish,sources,calculations,notes,totalTokens,provider,model,providers:providerStatuses(),version:VERSION}};
+  return {status:200,data:{text,finish,sources,calculations,notes,totalTokens,provider,model,providers:providerStatuses(),version:VERSION,
+   ...(rejectedDraft&&{rejectedDraft:true})}};
  }catch(error){
   return chatFailure(error,await partial(),providerStatuses());
  }

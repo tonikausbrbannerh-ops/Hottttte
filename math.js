@@ -1,4 +1,4 @@
-export const VERSION='3.2.2';
+export const VERSION='3.2.3';
 
 // Exact rational arithmetic, bounded to prevent oversized computation.
 function gcd(a,b){a=a<0n?-a:a;b=b<0n?-b:b;while(b){[a,b]=[b,a%b]}return a||1n}
@@ -94,52 +94,126 @@ function finance(fields){if(fields.length!==9)throw Error('Genau 9 Werte: Mitarb
 // with adjustable numbers. Other prompts must use the explicit calculator command.
 function benchmarkFields(q){const a=q.match(/^Ich beschäftige (vier|zwei|drei|fünf|sechs|\d+) Mitarbeiter mit jeweils (\d+(?:[,.]\d+)?) Wochenstunden und (\d+(?:[,.]\d+)?) € Bruttostundenlohn\. Arbeitgebernebenkosten betragen pauschal (\d+(?:[,.]\d+)?) %\. Nur (\d+(?:[,.]\d+)?) % der bezahlten Arbeitszeit sind abrechenbar\. Kunden zahlen (\d+(?:[,.]\d+)?) € netto pro Stunde\. Zusätzlich entstehen monatlich (\d+(?:[,.]\d+)?) € Fixkosten und (\d+(?:[,.]\d+)?) € Fahrtkosten\.\s*(?:Rechne mit (\d+) Wochen\.\s*)?Berechne Jahresumsatz, sämtliche Personalkosten, Gesamtkosten, Jahresgewinn vor Steuern, Gewinnmarge und den kostendeckenden Kundenstundensatz\.\s*(?:Verwende zwingend dein Rechenwerkzeug und überprüfe sämtliche Ergebnisse\.)?$/i);if(!a)return null;return [({vier:4,zwei:2,drei:3,fünf:5,sechs:6})[a[1].toLowerCase()]||a[1],...a.slice(2,9),a[9]||'52'].map(String)}
 export function directAnswer(q){if(/^!finanz\b/i.test(q))return finance(q.replace(/^!finanz\s*/i,'').split(';').map(s=>s.trim()));const fields=benchmarkFields(q);if(fields)return finance(fields);const explicit=/^!rechnen\b/i.test(q);const natural=explicit?null:naturalMath(q);if(!explicit&&!natural)return null;const expressions=explicit?q.replace(/^!rechnen\s*/i,'').split(/[;\n]+/).map(x=>x.trim()).filter(Boolean):[natural];if(!expressions.length||expressions.length>20)throw Error('1–20 Ausdrücke, durch Semikolon getrennt');const calculations=expressions.map(expression=>({expression,result:calculate(expression)}));return {text:'## Rechenergebnisse\n\n'+calculations.map(x=>'- '+x.expression+(x.result.startsWith('≈ ')?' **'+x.result+'**':' = **'+x.result+'**')).join('\n')+'\n\nNicht endende rationale Dezimalzahlen erscheinen als Bruch mit Näherungswert. Näherungswerte werden nur bei sicherer Rundung auf 20 Nachkommastellen ausgegeben. Punkt vor Strich; eine Wurzel ohne Klammer gilt nur für die unmittelbar folgende Zahl. Der direkte Rechner liefert das Ergebnis, derzeit keinen ausführlichen Rechenweg.',finish:'stop',sources:[],calculations,notes:['Direkter Rechner: keine KI-Schätzung.'],totalTokens:0,version:VERSION}}
-// A limited deterministic check of explicit, simple equations in German prose.
-// This does not certify calculations with missing operands, unit conversions,
-// financial assumptions, source data, or other claims.
-export function auditEquations(text){
- const clean=text.replace(/```[\s\S]*?(?:```|$)/g,'').replace(/`[^`\n]*`/g,'').replace(/\*\*/g,'');
- const prose=clean.replace(/^[ \t]{0,3}[-+*][ \t]+/gm,'');
- const gap='[ \\t\\u00a0\\u202f]*';
- const num='(?:[+−–-]'+gap+')?(?:\\d{1,3}(?:[. \\u00a0\\u202f]\\d{3})+(?:,\\d+)?|\\d+(?:[.,]\\d+)?|[.,]\\d+)';
- const unit='(?:'+gap+'(?:€|EUR\\b|h\\b|Std\\b\\.?))?';
- const term='('+num+')'+unit;
- const re=new RegExp('(?<![\\p{L}\\d,.+−–*/^=-])'+term+gap+'([+−–*×·÷/-])'+gap+term+gap+'='+gap+term+'(?![\\p{L}\\d+*/^%]|[.,]\\d)','gu');
- const opMap={'−':'-','–':'-','×':'*','·':'*','÷':'/'};
- const found=[];
- function reading(raw,commaDecimal){
-  const token=raw.replace(/[−–]/g,'-').replace(/[\u00a0\u202f]/g,' ').replace(/^([+-])[ \t]+/,'$1');
-  const pattern=commaDecimal?/^[+-]?(?:(?:\d{1,3}(?:[. ]\d{3})+|\d+)(?:,\d+)?|,\d+)$/:/^[+-]?(?:(?:\d{1,3}(?: \d{3})+|\d+)(?:\.\d+)?|\.\d+)$/;
-  if(!pattern.test(token))return null;
-  const normalized=commaDecimal?token.replace(/[. ]/g,'').replace(',','.'):token.replaceAll(' ','');
-  return {normalized,value:R(normalized),places:normalized.split('.')[1]?.length||0};
- }
- for(const m of prose.matchAll(re)){
-  if(found.length>=8)break;
-  const before=prose.slice(Math.max(0,m.index-50),m.index);const after=prose.slice(m.index+m[0].length,m.index+m[0].length+30);
-  if(/(?:\d|\))\s*(?:€|EUR|h|Std\.?)?\s*[+−–*×·÷/^=-]\s*$/.test(before)||/^\s*(?:[+−–*×·÷/^=-]\s*[\d(]|%|Prozent\b)/i.test(after))continue;
-  const op=opMap[m[2]]||m[2],mismatches=[];
-  let matches=false;
-  for(const commaDecimal of [true,false]){
-   try{
-    const [left,right,actual]=[m[1],m[3],m[4]].map(raw=>reading(raw,commaDecimal));
-    if(!left||!right||!actual)continue;
-    const expression=left.normalized+op+right.normalized;
-    const mismatch={shown:m[0],expression};
-    if(op==='/'&&right.value[0]===0n){
-     mismatches.push({...mismatch,expected:'Nicht definiert (Division durch null)',result:'Nicht definiert'});
-     continue;
-    }
-    const a=left.value,b=right.value;
-    const exact=op==='+'?plus(a,b):op==='-'?minus(a,b):op==='*'?times(a,b):divide(a,b);
-    // Allow rounding to the precision the answer displays.
-    const delta=minus(exact,actual.value),abs=delta[0]<0n?-delta[0]:delta[0];
-    if(abs*2n*10n**BigInt(actual.places)<=delta[1]){matches=true;break}
-    mismatches.push({...mismatch,expected:de(exact,Math.min(20,Math.max(actual.places,2))),result:resultString(exact)});
-   }catch{}
+const auditGrouping=' \u00a0\u2007\u2009\u202f';
+const auditOperators=new Map([['−','-'],['–','-'],['×','*'],['·','*'],['⋅','*'],['÷','/']]);
+const auditNumeral='(?:\\d+(?:\\.\\d+)?|\\.\\d+)';
+const auditResult=new RegExp(`^[+-]?${auditNumeral}$`);
+const auditSimpleDivision=new RegExp(`^[+-]?${auditNumeral}/[+-]?${auditNumeral}$`);
+
+function auditSide(text,commaDecimal){
+ const integer=`(?:\\d{1,3}(?:[${auditGrouping}]\\d{3})+|${commaDecimal?'\\d{1,3}(?:\\.\\d{3})+|':''}\\d+)`;
+ const separator=commaDecimal?',':'\\.';
+ const number=new RegExp(`(?:${integer}(?:${separator}\\d+)?|${separator}\\d+)`,'y');
+ const unit=/(?:€|EUR|Std\.?|Stunden?|h)(?![\p{L}\p{N}])/iuy;
+ const gap=new RegExp(`[\t${auditGrouping}]+`,'y');
+ const units=new Set(),tokens=[];
+ let index=0,unitAllowed=false;
+ while(index<text.length){
+  gap.lastIndex=index;
+  if(gap.test(text)){index=gap.lastIndex;continue}
+  number.lastIndex=index;
+  const numeric=number.exec(text);
+  if(numeric){
+   let normalized=numeric[0].replace(new RegExp(`[${auditGrouping}]`,'g'),'');
+   if(commaDecimal)normalized=normalized.replaceAll('.','').replace(',','.');
+   tokens.push(normalized);index=number.lastIndex;unitAllowed=true;continue;
   }
-  // An ambiguous decimal separator does not establish a unique correction.
-  if(!matches&&mismatches.length&&mismatches.every(item=>item.result===mismatches[0].result))found.push(mismatches[0]);
- }return found;
+  if(unitAllowed){
+   unit.lastIndex=index;
+   const suffix=unit.exec(text);
+   if(suffix){units.add(/^(?:€|EUR)$/i.test(suffix[0])?'EUR':'h');index=unit.lastIndex;unitAllowed=false;continue}
+  }
+  const operator=auditOperators.get(text[index])||text[index];
+  if('+-*/^()√²³'.includes(operator)){
+   tokens.push(operator);index++;unitAllowed=operator===')';continue;
+  }
+  if(text.slice(index,index+4).toLowerCase()==='sqrt'){
+   tokens.push('sqrt');index+=4;unitAllowed=false;continue;
+  }
+  return null;
+ }
+ return {tokens,units};
+}
+
+function auditReading(left,right,shown,commaDecimal){
+ const lhs=auditSide(left,commaDecimal),rhs=auditSide(right,commaDecimal);
+ if(!lhs||!rhs||new Set([...lhs.units,...rhs.units]).size>1)return;
+ const expression=lhs.tokens.join(' '),printed=rhs.tokens.join('');
+ if(!/\d/.test(expression)||!/sqrt|[√²³*/^()]|.\s[+-]\s/.test(expression))return;
+ if(rhs.tokens.length>2||!auditResult.test(printed)||rhs.tokens.length===2&&!/^[+-]$/.test(rhs.tokens[0]))return;
+ const shownPlaces=printed.split('.')[1]?.length||0;
+ try{
+  const [lo,hi]=parseInterval(expression,Math.max(40,shownPlaces+4));
+  const actual=R(printed),margin=rational(1n,2n*10n**BigInt(shownPlaces));
+  const cmp=(a,b)=>a[0]*b[1]-b[0]*a[1];
+  if(cmp(hi,minus(actual,margin))>=0n&&cmp(lo,plus(actual,margin))<=0n)return false;
+  const places=Math.min(20,Math.max(shownPlaces,2)),expected=de(lo,places);
+  if(expected!==de(hi,places)||fixed(lo,20)!==fixed(hi,20))return false;
+  const exact=cmp(lo,hi)===0n;
+  return {shown,expression,expected:exact?expected:'≈ '+expected,result:exact?resultString(lo):'≈ '+fixed(lo,20)};
+ }catch(error){
+  if(error.message==='Division durch null'&&auditSimpleDivision.test(lhs.tokens.join(''))){
+   return {shown,expression,expected:'Nicht definiert (Division durch null)',result:'Nicht definiert'};
+  }
+  return false;
+ }
+}
+
+function auditSegment(segment){
+ if(!segment.includes('=')||segment.includes('`'))return;
+ const unquoted=segment.trim().replace(/^(?:>\s+)+/,'');
+ const list=unquoted.match(/^([-+*]|\d{1,4}[.)])[ \t]+(.+)$/);
+ const variants=list?[list[2]]:[unquoted];
+ // A bare ASCII sign plus a space can be a list marker or unary arithmetic.
+ if(list&&/^[-+]$/.test(list[1])&&/^[\d(.,√]/.test(list[2]))variants.push(unquoted);
+ const mismatches=[];
+ for(const variant of variants){
+  const shown=variant.replace(/(?<![\p{L}\d.,)²³])(\*\*|__)(?!\s)(.+?\S|\S)\1(?![\p{L}\d(])/gu,'$2')
+   .replace(/^(?:#{1,6}\s+)?[\p{L}][\p{L}\p{M}\p{Zs}\t.,()–-]{0,110}:\s*/u,'')
+   .replace(/^(?:damit ergibt sich|daraus folgt|das ergibt|also|somit)\s+/i,'')
+   .replace(/\s*\((?:gerundet|auf \d+ nachkommastellen gerundet)\)\s*$/i,'')
+   .replace(/[.?!]$/,'').trim();
+  const sides=shown.split('=');
+  if(sides.length!==2)continue;
+  for(const commaDecimal of [true,false]){
+   const result=auditReading(sides[0].trim(),sides[1].trim(),shown,commaDecimal);
+   if(result===false)return;
+   if(result)mismatches.push(result);
+  }
+ }
+ // A plausible alternative decimal or Markdown reading cannot justify a correction.
+ if(mismatches.length&&mismatches.every(item=>item.result===mismatches[0].result))return mismatches[0];
+}
+
+export function auditEquations(text){
+ const bounded=text.slice(0,32000),lines=bounded.split(/\r?\n/),found=[];
+ if(text.length>bounded.length)lines.pop();
+ let fence=null,checked=0;
+ for(const [index,line] of lines.entries()){
+  if(found.length>=8||checked>=160)break;
+  const marker=line.match(/^ {0,3}(`{3,}|~{3,})(.*)$/);
+  if(fence){
+   if(marker&&marker[1][0]===fence[0]&&marker[1].length>=fence.length&&!marker[2].trim())fence=null;
+   continue;
+  }
+  if(marker){fence=marker[1];continue}
+  if(line.length>700||/^(?: {4}|\t)/.test(line)||!line.includes('='))continue;
+  // A continuation on another line is not a standalone equality.
+  if(/^\s*[+−–-]\s+\d/.test(line)&&/[\d)]\s*(?:€|EUR|h|Std\.?)?\s*$/.test(lines[index-1]||''))continue;
+  if(/^\s*[+−–×·⋅÷*/^]\s*[\d(]/.test(lines[index+1]||''))continue;
+  const row=line.trim();
+  const cells=/^\|[^|]*\|.*$/u.test(row)&&row.endsWith('|')&&!row.includes('\\|')?row.slice(1,-1).split('|'):[row];
+  for(const cell of cells){
+   const segments=cell.includes(';')&&!/[()]/.test(cell)?cell.split(';'):[cell];
+   for(const segment of segments){
+    if(!segment.includes('='))continue;
+    const mismatch=auditSegment(segment);
+    checked++;
+    if(mismatch)found.push(mismatch);
+    if(found.length>=8||checked>=160)return found;
+   }
+  }
+ }
+ return found;
 }
 

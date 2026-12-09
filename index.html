@@ -1,7 +1,7 @@
 <!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="theme-color" content="#101210"><meta name="apple-mobile-web-app-capable" content="yes"><title>HotteAI – Deine eigene KI</title><link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon.png"><style>
 :root{color-scheme:dark;--bg:#101210;--side:#191c19;--card:#202420;--line:#343b35;--text:#f4f6f2;--muted:#a9b5aa;--accent:#b9f4b0;--on:#162514;--user:#2b382d;--warn:#ffd28a}*{box-sizing:border-box}body.light{color-scheme:light;--bg:#f8faf6;--side:#edf1eb;--card:#fff;--line:#d6ded4;--text:#1b281d;--muted:#526453;--accent:#286c39;--on:#fff;--user:#e0eddc;--warn:#854e00}body{margin:0;background:var(--bg);color:var(--text);font:15px/1.5 system-ui,-apple-system,sans-serif}button,input,textarea,select{font:inherit;color:inherit}button{cursor:pointer;border:1px solid var(--line);border-radius:11px;background:var(--card);padding:9px 13px}button:hover{border-color:var(--accent)}button:disabled{opacity:.45;cursor:not-allowed}button.primary{background:var(--accent);color:var(--on);border:0;font-weight:700}button.flat{background:transparent;border:0}button.small{font-size:12px;padding:5px 8px}a{color:var(--accent);overflow-wrap:anywhere}input,textarea,select{background:var(--bg);border:1px solid var(--line);border-radius:9px;padding:10px;width:100%}textarea{resize:vertical;min-height:44px}#app{display:grid;grid-template-columns:270px 1fr;height:100dvh}aside{background:var(--side);border-right:1px solid var(--line);padding:20px 14px;display:flex;flex-direction:column;gap:12px;min-height:0}#brand{font-size:22px;font-weight:800;letter-spacing:-.7px;display:flex;align-items:center;gap:9px}.logo{background:var(--accent);color:var(--on);border-radius:12px;display:inline-grid;place-items:center;width:34px;height:34px;font-weight:900}#history{overflow:auto;flex:1;min-height:0}.history-item{display:flex;align-items:center;margin:3px 0;border-radius:9px}.history-item.active{background:var(--card)}.history-item>button:first-child{flex:1;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}main{min-width:0;min-height:0;display:flex;flex-direction:column}header{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:12px 20px;border-bottom:1px solid var(--line)}.row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.muted{color:var(--muted);font-size:12px}.status{min-width:0;overflow-wrap:anywhere;display:flex;align-items:center;gap:6px;color:var(--muted);font-size:12px}.dot{background:#a8a8a8;width:8px;height:8px;border-radius:50%}.dot.ready{background:#75c780}.dot.busy{background:#e2af55}#progress{width:100%;height:4px;border:0;accent-color:var(--accent)}#messages{flex:1;min-height:0;overflow:auto;scroll-behavior:smooth;padding:25px max(16px,calc((100% - 760px)/2)) 15px}.welcome{max-width:680px;margin:6vh auto;text-align:center}.welcome h1{font-size:clamp(29px,5vw,47px);letter-spacing:-1.6px;line-height:1.13;margin:14px 0}.welcome p{color:var(--muted)}.eyebrow{font-size:11px;letter-spacing:2px;color:var(--accent);font-weight:700}.suggestions{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:24px;text-align:left}.suggestions button{text-align:left;padding:15px;min-height:74px}.suggestions strong{display:block}.msg{margin:0 0 25px;overflow-wrap:anywhere}.msg.user{display:flex;align-items:flex-end;flex-direction:column}.bubble{max-width:88%;padding:12px 16px;border-radius:19px 19px 5px 19px;background:var(--user);white-space:pre-wrap}.answer{white-space:pre-wrap;font-size:15px;line-height:1.65}.answer h1,.answer h2,.answer h3{margin:12px 0;font-size:1.22em;white-space:normal}.answer pre{white-space:pre;overflow:auto;background:var(--card);border:1px solid var(--line);padding:12px;border-radius:9px;position:relative}.answer code{font-family:ui-monospace,monospace;font-size:.9em}.answer pre button{display:block;margin-left:auto}.message-head{font-size:12px;color:var(--muted);font-weight:650;margin-bottom:8px}.actions{display:flex;gap:4px;flex-wrap:wrap;margin-top:6px}.sources{font-size:12px;border-left:2px solid var(--accent);padding-left:12px;color:var(--muted);margin:10px 0}.sources a{display:block}.filetag{font-size:12px;border:1px solid var(--line);padding:4px 8px;border-radius:7px;display:inline-flex;gap:5px;align-items:center;margin:4px}.notice{color:var(--warn);font-size:13px;white-space:pre-wrap}.composer-wrap{padding:10px max(14px,calc((100% - 780px)/2)) max(12px,env(safe-area-inset-bottom));background:var(--bg)}.composer{border:1px solid var(--line);border-radius:20px;background:var(--card);padding:9px 12px}.composer textarea{background:transparent;border:0;resize:none;outline:0;min-height:60px;max-height:160px;padding:7px 4px}.tools{display:flex;gap:5px;align-items:center;flex-wrap:wrap}.tools .spacer{flex:1}.toggle.on{border-color:var(--accent);color:var(--accent)}.footer{text-align:center;color:var(--muted);font-size:11px;margin-top:8px}dialog{border:1px solid var(--line);border-radius:18px;background:var(--side);color:var(--text);padding:23px;width:min(560px,calc(100% - 24px));max-height:88dvh;overflow:auto}dialog::backdrop{background:#0008}dialog h2{margin:0 0 12px;font-size:22px}label.field{display:block;margin:12px 0;font-size:13px}label.field>*{margin-top:5px}#menu{display:none}#overlay{display:none}#toast{position:fixed;bottom:15px;left:50%;transform:translateX(-50%);background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 16px;z-index:10;max-width:90%;box-shadow:0 6px 30px #0004}#toast[hidden], [hidden]{display:none!important}.memory-entry{padding:10px;border-bottom:1px solid var(--line);white-space:pre-wrap;overflow-wrap:anywhere}.memory-entry button{float:right;margin-left:10px}#newChatHeader{white-space:nowrap;min-height:40px}header>.row:last-child{justify-content:flex-end}#modelLabel{max-width:42vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}@media(max-width:720px){#app{grid-template-columns:1fr}aside{position:fixed;z-index:4;inset:0 auto 0 0;width:min(310px,86vw);transform:translateX(-105%);transition:.2s}aside.open{transform:none}#overlay.open{display:block;position:fixed;inset:0;background:#0008;z-index:3}#menu{display:inline-block}header{padding:10px 12px}.welcome{margin:3vh auto}.suggestions{gap:7px}.tools button{padding:7px 8px}.msg{margin-bottom:20px}.bubble{max-width:94%}#messages{padding-top:16px}}@media(max-width:365px){.suggestions{grid-template-columns:1fr}.tools{gap:3px}}
 .answer table{border-collapse:collapse;white-space:normal;width:100%;font-size:13px;margin:12px 0}.answer th,.answer td{border:1px solid var(--line);padding:7px;vertical-align:top}.answer th{background:var(--card);text-align:left}.table-scroll{overflow:auto;max-width:100%}.answer details{margin-top:10px;font-size:13px}.answer ul{white-space:normal}@media print{aside,header,.composer-wrap,.actions,#overlay,#progress{display:none!important}#app,main,#messages{display:block;height:auto;overflow:visible;background:white;color:black}body{background:white;color:black}.msg{break-inside:avoid}.bubble{background:#eee}.answer th{background:#eee}}
-</style></head><body><div id="app"><div id="overlay"></div><aside id="sidebar"><div id="brand"><span class="logo">H</span> HotteAI</div><button class="primary" id="newChat" type="button">＋ Neuer Chat</button><input id="searchHistory" placeholder="Chats durchsuchen …" aria-label="Chats durchsuchen"><select id="filterProject" aria-label="Projekte filtern"><option value="">Alle Projekte</option></select><div class="muted">DEINE GESPRÄCHE</div><div id="history"></div><button id="memoryOpen">◉ Gedächtnis</button><button id="settingsOpen">⚙ Einstellungen & Modelle</button><div class="muted">Version 3.2.2 · Chatverlauf auf diesem Gerät.</div></aside><main><header><div class="row"><button id="menu" class="flat" aria-label="Menü">☰</button><button id="newChatHeader" class="primary small" type="button">＋ Neuer Chat</button><button id="modelLabel" class="flat" title="Modell auswählen">HotteAI 3.2.2 · Cloud ▾</button></div><div class="row"><span class="status"><span id="dot" class="dot"></span><span id="status" role="status">Nicht verbunden</span></span><button class="small" id="projectBtn" title="Projekt zuordnen">Projekt</button></div></header><progress id="progress" max="1" value="0" hidden></progress><div id="messages" aria-live="polite"></div><div class="composer-wrap"><div id="pending"></div><div class="composer"><textarea id="prompt" placeholder="Frag HotteAI …" aria-label="Deine Nachricht"></textarea><div class="tools"><button id="attach" title="Textdatei, PDF, Word oder Excel hinzufügen">＋ Datei</button><button id="imageAttach" type="button" title="Bild für die Analyse mit Gemini hinzufügen">＋ Bild</button><button id="research" class="toggle" title="Internetrecherche (online)">◎ Web</button><button id="calcOpen" title="Lokaler Taschenrechner">± Rechnen</button><button id="deep" class="toggle" title="Ausführlicher Antwortmodus">◈ Denken</button><button id="voice" title="Spracheingabe">🎙</button><span class="spacer"></span><button id="stop" hidden>■ Stopp</button><button id="send" class="primary" aria-label="Nachricht senden">↑ Senden</button></div></div><div id="modeFooter" class="footer">Cloud-KI · Antworten können Fehler enthalten.</div></div></main></div><input id="fileInput" type="file" accept=".txt,.md,.csv,.json,.log,.pdf,.html,.xml,.js,.py,.ts,.css,.yaml,.yml,.docx,.xlsx" multiple hidden><input id="imageInput" type="file" accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp" hidden><input id="importFile" type="file" accept="application/json,.json" hidden><dialog id="settings"><div class="row" style="justify-content:space-between"><h2>Einstellungen</h2><button class="flat" data-close>✕</button></div><label class="field">KI-Betrieb<select id="executionMode"><option value="cloud">Cloud über deinen Worker</option><option value="local">Nur auf diesem Gerät</option></select></label>
+</style></head><body><div id="app"><div id="overlay"></div><aside id="sidebar"><div id="brand"><span class="logo">H</span> HotteAI</div><button class="primary" id="newChat" type="button">＋ Neuer Chat</button><input id="searchHistory" placeholder="Chats durchsuchen …" aria-label="Chats durchsuchen"><select id="filterProject" aria-label="Projekte filtern"><option value="">Alle Projekte</option></select><div class="muted">DEINE GESPRÄCHE</div><div id="history"></div><button id="memoryOpen">◉ Gedächtnis</button><button id="settingsOpen">⚙ Einstellungen & Modelle</button><div class="muted">Version 3.2.3 · Chatverlauf auf diesem Gerät.</div></aside><main><header><div class="row"><button id="menu" class="flat" aria-label="Menü">☰</button><button id="newChatHeader" class="primary small" type="button">＋ Neuer Chat</button><button id="modelLabel" class="flat" title="Modell auswählen">HotteAI 3.2.3 · Cloud ▾</button></div><div class="row"><span class="status"><span id="dot" class="dot"></span><span id="status" role="status">Nicht verbunden</span></span><button class="small" id="projectBtn" title="Projekt zuordnen">Projekt</button></div></header><progress id="progress" max="1" value="0" hidden></progress><div id="messages" aria-live="polite"></div><div class="composer-wrap"><div id="pending"></div><div class="composer"><textarea id="prompt" placeholder="Frag HotteAI …" aria-label="Deine Nachricht"></textarea><div class="tools"><button id="attach" title="Textdatei, PDF, Word oder Excel hinzufügen">＋ Datei</button><button id="imageAttach" type="button" title="Bild für die Analyse mit Gemini hinzufügen">＋ Bild</button><button id="research" class="toggle" title="Internetrecherche (online)">◎ Web</button><button id="calcOpen" title="Lokaler Taschenrechner">± Rechnen</button><button id="deep" class="toggle" title="Ausführlicher Antwortmodus">◈ Denken</button><button id="voice" title="Spracheingabe">🎙</button><span class="spacer"></span><button id="stop" hidden>■ Stopp</button><button id="send" class="primary" aria-label="Nachricht senden">↑ Senden</button></div></div><div id="modeFooter" class="footer">Cloud-KI · Antworten können Fehler enthalten.</div></div></main></div><input id="fileInput" type="file" accept=".txt,.md,.csv,.json,.log,.pdf,.html,.xml,.js,.py,.ts,.css,.yaml,.yml,.docx,.xlsx" multiple hidden><input id="imageInput" type="file" accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp" hidden><input id="importFile" type="file" accept="application/json,.json" hidden><dialog id="settings"><div class="row" style="justify-content:space-between"><h2>Einstellungen</h2><button class="flat" data-close>✕</button></div><label class="field">KI-Betrieb<select id="executionMode"><option value="cloud">Cloud über deinen Worker</option><option value="local">Nur auf diesem Gerät</option></select></label>
 <section id="localSettings" hidden>
 <p class="muted">Nach dem einmaligen Modelldownload laufen Textantworten direkt auf diesem Gerät. Web-Recherche, Bildanalyse, PDF-Import und Browser-Spracheingabe sind in diesem Modus deaktiviert.</p>
 <p id="localModelInfo" class="muted" role="status"></p>
@@ -631,16 +631,88 @@ function buildPrompt(chat, sources = []) {
   return [{role:'system',content:system}, ...history, {role:'user',content:latest}];
 }
 function modelFor(last){return state.settings.model!=='auto'?state.settings.model:(last.deep||last.research||last.text.length>280||(last.files||[]).length||/geschäftsplan|business.?plan|berechn|finanz|kalkul|vergleich|analyse|programmier|vertrag|strategie|prüf|recherch|steuer|komplex|mathe|gewinn|umsatz/i.test(last.text)?'openai/gpt-oss-120b':'openai/gpt-oss-20b')}
-function continuationPrompt(chat, answer) {
-  const prompt = buildPrompt(chat);
+function continuationDraft(answer){
+  if(!answer.calculations?.length)return answer.text;
+  // Older Workers appended their calculator report even to an unfinished draft.
+  const legacyReport=/\n\n## Tatsächliche Rechner-Ergebnisse \(Server\)\n\n(?:- [^\n]+\n)+(?:Weitere Ergebnisse im Werkzeugprotokoll\.\n)?\nDiese Werte wurden berechnet\. Ob alle Ausdrücke zur ursprünglichen Aufgabe passen, ist nicht vollständig verifiziert\.(?=\n|$)/g;
+  return answer.text.replace(legacyReport,'');
+}
+function continuationToolContext(calculations){
+  const entries=[];
+  let available=1200;
+  for(const item of (calculations||[]).slice(-12)){
+    if(typeof item?.expression!=='string'||typeof item?.result!=='string')continue;
+    const entry=JSON.stringify({expression:item.expression,result:item.result});
+    if(entry.length>=available)continue;
+    entries.push(entry);
+    available-=entry.length+1;
+  }
+  return entries.length?'\nBisherige Werte aus dem Werkzeugprotokoll als Kontext:\n'+entries.join('\n'):'';
+}
+function hasClosingPipe(line){
+  return /(?:^|[^\\])(?:\\\\)*\|$/.test(line.trimEnd());
+}
+function unfinishedPipeRow(draft){
+  const start=draft.lastIndexOf('\n')+1;
+  const line=draft.slice(start).trimStart();
+  if(!line.startsWith('|')||hasClosingPipe(line))return null;
+
+  let fence='';
+  for(const previous of draft.slice(0,start).split('\n')){
+    const marker=previous.match(/^\s*(`{3,}|~{3,})(.*)$/);
+    if(!marker)continue;
+    if(!fence)fence=marker[1];
+    else if(marker[1][0]===fence[0]&&marker[1].length>=fence.length&&!marker[2].trim())fence='';
+  }
+  return fence?null:{start,line};
+}
+function joinPipeRow(draft,addition){
+  const row=unfinishedPipeRow(draft);
+  if(!row)return null;
+  const proposedRow=addition.trimStart();
+  const firstLine=proposedRow.split('\n',1)[0];
+  if(firstLine.startsWith('|')&&hasClosingPipe(firstLine)){
+    const originalCells=cells(row.line);
+    const stableFirstCell=originalCells.length>1&&originalCells[0]&&originalCells[0]===cells(firstLine)[0];
+    if(firstLine.startsWith(row.line.trimEnd())||stableFirstCell){
+      return draft.slice(0,row.start)+proposedRow;
+    }
+  }
+  const firstSuffixLine=addition.split('\n',1)[0];
+  const suffix=firstSuffixLine.trimStart();
+  if(!/^(?:\||`{3,}|~{3,}|#{1,6}\s|[-+*]\s|\d+\.\s)/.test(suffix)&&hasClosingPipe(firstSuffixLine)){
+    return draft+addition;
+  }
+  return null;
+}
+function continuationPrompt(chat,answer){
+  const prompt=buildPrompt(chat);
+  const local=localOnly();
+  const draft=continuationDraft(answer);
+  const limit=local?2400:5000;
+  const marker='[… Anfang gekürzt …]\n';
+  const excerpt=draft.length>limit?marker+draft.slice(-(limit-marker.length)):draft;
+  const rowInstruction=unfinishedPipeRow(draft)?' Gib die abgeschnittene Tabellenzeile zuerst vollständig mit beginnendem und abschließendem senkrechten Strich aus.': '';
+  const instruction='Setze die Antwort an der Abbruchstelle fort. Vervollständige eine am Ende offene Markdown-Struktur an derselben Stelle. Wiederhole keine vollständigen Abschnitte, Tabellenköpfe oder Werkzeugprotokolle.'+rowInstruction+' Wenn die Antwort vollständig war, schreibe nur [FERTIG].';
   return [
     prompt[0],
-    {role:'user', content:shortenMiddle(prompt.at(-1).content,localOnly()?1800:3500)},
-    {role:'assistant', content:shortenMiddle(answer.text,localOnly()?2400:5000)},
-    {role:'user', content:'Setze die unmittelbar vorherige Antwort an der Abbruchstelle fort. Wiederhole keine bereits geschriebenen Abschnitte. Wenn die Antwort vollständig war, schreibe nur [FERTIG].'}
+    {role:'user',content:shortenMiddle(prompt.at(-1).content,local?1800:3500)},
+    {role:'assistant',content:excerpt},
+    {role:'user',content:instruction+(local?'':continuationToolContext(answer.calculations))}
   ];
 }
-function appendText(a,b){if(!a)return b;if(!b||b.trim()==='[FERTIG]')return a;let max=Math.min(a.length,b.length,2000);for(let n=max;n>=35;n--)if(a.slice(-n)===b.slice(0,n))return a+b.slice(n);return a+(a.endsWith('\n')||b.startsWith('\n')?'':'\n')+b}
+function appendText(previous,addition){
+  if(!previous)return addition;
+  if(!addition||addition.trim()==='[FERTIG]')return previous;
+  const joined=joinPipeRow(previous,addition);
+  if(joined!==null)return joined;
+  const max=Math.min(previous.length,addition.length,2000);
+  for(let n=max;n>=35;n--){
+    if(previous.slice(-n)===addition.slice(0,n))return previous+addition.slice(n);
+  }
+  const separator=previous.endsWith('\n')||addition.startsWith('\n')?'':'\n';
+  return previous+separator+addition;
+}
 function finishGeneration(request){
   clearTimeout(request.timer);
   generation=null;
@@ -768,10 +840,14 @@ async function generate(chat,existing=null,image=null){
       if(generation!==request)return;
       if(controller.signal.aborted)throw controller.signal.reason;
       if(!usingLocal)recordProviderData(data);
+      const previousText=continuing?continuationDraft(out):out.text;
       mergeResponseDetails(out,data);
-      if(typeof data?.text!=='string')throw Object.assign(Error('Keine gültige Textantwort erhalten.'),{kind:'invalid_response'});
-      out.text=appendText(out.text,data.text);
-      out.incomplete=data.finish==='length';
+      const rejectedDraft=data?.rejectedDraft===true;
+      if(typeof data?.text!=='string'||(rejectedDraft&&!data.text.trim())){
+        throw Object.assign(Error('Keine gültige Textantwort erhalten.'),{kind:'invalid_response'});
+      }
+      out.text=rejectedDraft?data.text:appendText(previousText,data.text);
+      out.incomplete=!rejectedDraft&&data.finish==='length';
       delete out.cloudRetry;
       if(!out.text.trim()){
         out.error='Keine Textantwort erhalten. Versuche eine kürzere Frage.';
