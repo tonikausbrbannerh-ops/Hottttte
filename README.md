@@ -1,12 +1,20 @@
-# HotteAI 3.2
+# HotteAI 3.2.2
 
 HotteAI ist eine deutschsprachige Web-App für GitHub Pages. Chats, Projekte, Einstellungen und Gedächtnis liegen im Browser. Der Cloud-Modus nutzt einen geschützten Cloudflare Worker. Im Gerätemodus läuft die Text-KI direkt im Browser.
 
+## HotteAI öffnen
+
+Die App kennt bereits die Adresse des produktiven Workers. Bestehende Benutzer öffnen dieselbe GitHub-Pages-Adresse in ihrem bisherigen Browserprofil. HotteAI übernimmt dort gespeicherte Chats, Projekte, Gedächtnis, Einstellungen und einen gemerkten Zugang. Beim Start im Cloud-Modus prüft sie einen gespeicherten Zugang über die Modellliste. Eine Chat-Anfrage entsteht dabei nicht.
+
+Auf einem neuen Gerät öffnest du **Einstellungen & Modelle**, gibst einmalig den privaten HotteAI-Zugangscode ein und tippst auf **Cloud verbinden**. Wenn du einen eigenen Worker verwendest, findest du das Adressfeld unter **Eigene Worker-Adresse**. Im Gerätemodus brauchst du keinen Cloud-Zugang.
+
+[HotteAI öffnen](https://tonikausbrbannerh-ops.github.io/Hottttte/)
+
 ## Bestehende Installation aktualisieren
 
-1. Stelle den **vorhandenen** Worker mit `wrangler deploy` aus diesem Ordner bereit. Wrangler bündelt seine JavaScript-Module. `wrangler.json` enthält den vorhandenen Worker-Namen. Lasse den erlaubten `ORIGIN` auf der bestehenden Pages-Adresse und übernimm `APP_TOKEN` sowie die vorhandenen Anbieter-Secrets. Setze die unten beschriebenen Kostenfreigaben, bevor du den Cloud-Modus nutzt.
-2. Stelle `index.html`, `sw.js`, `manifest.webmanifest`, `icon.png`, `math.js`, `local-model.js` und `local-model-worker.js` unter dem bisherigen GitHub-Pages-Pfad bereit.
-3. Öffne dieselbe HTTPS-Adresse im bisherigen Browserprofil. So greifen die bisherigen Chats, Einstellungen und gespeicherten Zugangsdaten weiterhin. Der Service Worker aktualisiert die App-Dateien beim nächsten Online-Besuch. Öffne die App anschließend erneut, falls noch die vorherige Version angezeigt wird.
+1. Aktualisiere den bestehenden GitHub-Pages-Pfad mit den App-Dateien in diesem Projekt. Der Service Worker lädt das neue Paket beim nächsten Online-Besuch. Öffne die App anschließend erneut, falls noch die vorherige Version angezeigt wird.
+2. Lass den mit GitHub verbundenen Cloudflare Worker aus demselben Commit bauen. Für eine manuelle Veröffentlichung enthält `wrangler.json` den bestehenden Worker-Namen `hotteai-05d1`. `wrangler deploy` bündelt seine JavaScript-Module. `keep_vars` erhält die vorhandenen Dashboard-Variablen. `APP_TOKEN`, Anbieter-Secrets und den bisherigen erlaubten Ursprung weiterverwenden.
+3. Der Verbindungstest unter **Einstellungen & Modelle** zeigt die aktive Worker-Version. Für 3.2.2 sollte dort **Server 3.2.2** stehen.
 
 Chat-Backups enthalten Chats und Gedächtnis. Die Anbieter-Schlüssel bleiben im Worker. Der private Zugangscode wird separat vom Chat-Backup gespeichert. Backups gehören in einen privaten Speicher.
 
@@ -23,7 +31,7 @@ Ein API-Schlüssel allein schaltet keine KI-Anfragen frei. Für jedes Ziel setzt
 | Ziel | Benötigte Konfiguration für einen kostenfreien Einsatz |
 | --- | --- |
 | Groq-Chat | `GROQ_API_KEY` als Secret und `GROQ_FREE_ONLY=true` |
-| Ersatzmodell bei Groq | `GROQ_FALLBACK_MODELS` mit einer kommagetrennten Auswahl aus `openai/gpt-oss-20b` und `openai/gpt-oss-120b` |
+| Ersatzmodell bei Groq | Im Automatikmodus kann HotteAI beim gleichen verifizierten Gratiszugang zwischen GPT-OSS 20B und 120B wechseln. Der Worker kann die Ersatzmodelle über `GROQ_FALLBACK_MODELS` festlegen. |
 | Cerebras | `CEREBRAS_API_KEY` als Secret, `CEREBRAS_MODEL` und `CEREBRAS_FREE_ONLY=true` |
 | Gemini-Chat | `GEMINI_API_KEY` als Secret, `GEMINI_MODEL` und `GEMINI_FREE_ONLY=true` |
 | Allgemeine Groq-Websuche | `ENABLE_WEB=true`, `WEB_FREE_ONLY=true` und freigegebener Groq-Chat |
@@ -31,7 +39,7 @@ Ein API-Schlüssel allein schaltet keine KI-Anfragen frei. Für jedes Ziel setzt
 
 Für anbieterübergreifende Ersatzrouten müssen `ENABLE_PROVIDER_FALLBACK=true` im Worker und die Freigabe für Ersatzanbieter in der App aktiv sein. Die Frage und der gewählte Kontext können dann an die eingerichteten Alternativen gesendet werden. Potenziell kostenpflichtige Routen benötigen zusätzlich `ENABLE_PAID_USAGE=true` im Worker und eine ausdrückliche Freigabe in der App. Ohne diese Freigaben bleiben Routen mit unbekannten Kosten gesperrt. Prüfe Modellpreise und Konto-Budgets vor der Freigabe.
 
-HotteAI zeigt Netzwerkfehler, Zeitüberschreitungen, JSON- und Antwortfehler sowie HTTP-Fehler getrennt an. Bei vorübergehenden Fehlern versucht der Worker höchstens eine automatische Wiederholung je Route und Arbeitsschritt, insgesamt höchstens acht Upstream-Anfragen je Chat-Aufruf. Bei langen Wartezeiten nutzt er eine freigegebene Alternative, sofern vorhanden. Andernfalls zeigt er die Wartezeit an. Bekannte Wartezeiten gelten auch für Folgeaufrufe in derselben Worker-Instanz. Die Anzeige meldet verfügbare Kontingentdaten aus Anbieter-Headern. Die Erreichbarkeit der Groq-Modellliste allein sagt nichts über das verbleibende Chat-Kontingent aus.
+HotteAI zeigt Netzwerkfehler, Zeitüberschreitungen, JSON- und Antwortfehler sowie HTTP-Fehler getrennt an. Bei vorübergehenden Fehlern versucht der Worker höchstens eine automatische Wiederholung je Route und Arbeitsschritt, insgesamt höchstens acht Upstream-Anfragen je Chat-Aufruf. Er prüft freigegebene Ausweichrouten und respektiert kontoweit geltende Anbietersperren für alle Modelle desselben Zugangsschlüssels. Wenn Werkzeug- oder Rechercheergebnisse vorliegen, wartet ein verifizierter Gratiszugang einmal bis zu 65 Sekunden auf die bestätigte Erneuerung des Tokenkontingents. Währenddessen zeigt die App die Wartezeit im Chat an. Bekannte Sperren gelten auch für Folgeaufrufe in derselben Worker-Instanz. Die Anzeige meldet verfügbare Kontingentdaten aus Anbieter-Headern. Die Erreichbarkeit der Groq-Modellliste allein sagt nichts über das verbleibende Chat-Kontingent aus.
 
 Bei einer Unterbrechung speichert die App bereits übertragene Rechen- und Rechercheergebnisse. **Fortsetzen** kann diese Ergebnisse bis zu 24 Stunden für die ursprüngliche Anfrage wiederverwenden. Ein zufälliges Workersecret `CHECKPOINT_SECRET` hält Zwischenstände auch bei Wechsel eines API-Schlüssels gültig. Ohne dieses Secret signiert der Worker mit einem der vorhandenen Anbieter-Schlüssel.
 

@@ -1,4 +1,7 @@
-import {localModelAssets, localModelBytes, localModelConfig, localModelInfo} from './local-model.js';
+import {
+  localModelAssets, localModelBytes, localModelConfig, localModelInfo,
+  markLocalModelVerified, verifiedLocalModelCached
+} from './local-model.js';
 
 const download = globalThis.fetch.bind(globalThis);
 const noNetwork = () => Promise.reject(Error('Eine lokale Modelldatei fehlt. Lade das Modell erneut über die Einstellungen.'));
@@ -32,12 +35,21 @@ async function install() {
       || limits.maxStorageBuffersPerShaderStage < 10) {
     throw Error('WebGPU stellt in diesem Browser zu wenig Ressourcen für das lokale Modell bereit.');
   }
+  if (!await verifiedLocalModelCached()) await downloadFiles();
+  await loadEngine(true);
+  progress(1, 'Lokales Modell bereit.');
+}
+
+async function downloadFiles() {
   let downloaded = 0;
   for (const [cacheName, url, bytes, hash] of localModelAssets) {
     const cache = await caches.open(cacheName);
     const entry = await cache.match(url);
     progress(downloaded / localModelBytes * 0.9, 'Lade das Modell auf dieses Gerät …');
-    if (entry?.headers.get('X-HotteAI-SHA256') !== hash || Number(entry.headers.get('Content-Length')) !== bytes) {
+    const verified = entry?.headers.get('X-HotteAI-SHA256') === hash
+      && Number(entry.headers.get('Content-Length')) === bytes;
+    await entry?.body?.cancel().catch(() => {});
+    if (!verified) {
       let buffer;
       try {
         const response = await download(url, {
@@ -61,8 +73,7 @@ async function install() {
     }
     downloaded += bytes;
   }
-  await loadEngine(true);
-  progress(1, 'Lokales Modell bereit.');
+  await markLocalModelVerified();
 }
 
 async function loadEngine(installing = false) {

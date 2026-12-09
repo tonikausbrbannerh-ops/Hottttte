@@ -32,20 +32,47 @@ export const localModelConfig = {
 };
 
 const notInstalled = 'Lokales Modell fehlt oder der Browser hat Teile des Downloads entfernt.';
+const verificationUrl = new URL('./hotteai-model-verification', import.meta.url).href;
+const verification = localModelAssets.map(([, , , hash]) => hash).join(' ');
+const assetCaches = [...new Set(localModelAssets.map(([name]) => name))];
 let worker = null;
 let pending = false;
+
+export async function markLocalModelVerified() {
+  const cache = await caches.open(runtimeCache);
+  await cache.put(verificationUrl, new Response(verification));
+}
+
+export async function verifiedLocalModelCached() {
+  const existing = await caches.keys();
+  if (assetCaches.some(name => !existing.includes(name))) return false;
+  const keys = new Map(await Promise.all(assetCaches.map(async name => {
+    const cache = await caches.open(name);
+    return [name, new Set((await cache.keys()).map(request => request.url))];
+  })));
+  if (localModelAssets.some(([name, url]) => !keys.get(name).has(url))) return false;
+  const marker = await caches.match(verificationUrl, {cacheName: runtimeCache});
+  if (marker && await marker.text() === verification) return true;
+
+  // Migrate existing downloads. WebKit reads the body for Cache.match(), so
+  // inspect one older entry at a time and use keys only for subsequent checks.
+  for (const [cacheName, url, bytes, hash] of localModelAssets) {
+    const response = await caches.match(url, {cacheName});
+    const verified = response?.headers.get('X-HotteAI-SHA256') === hash
+      && Number(response.headers.get('Content-Length')) === bytes;
+    await response?.body?.cancel().catch(() => {});
+    if (!verified) return false;
+  }
+  await markLocalModelVerified();
+  return true;
+}
 
 export async function localModelStatus() {
   if (!globalThis.isSecureContext || !globalThis.navigator?.gpu || !globalThis.Worker || !globalThis.caches) {
     return {state: 'unsupported', message: 'Das lokale Modell benötigt Safari mit WebGPU oder einen anderen WebGPU-fähigen Browser und eine sichere Verbindung.'};
   }
   try {
-    const files = await Promise.all(localModelAssets.map(async ([cacheName, url, bytes, hash]) => {
-      const file = await caches.match(url, {cacheName});
-      return file?.headers.get('X-HotteAI-SHA256') === hash
-        && Number(file.headers.get('Content-Length')) === bytes;
-    }));
-    return files.every(Boolean)
+    return await verifiedLocalModelCached()
       ? {state: 'installed', message: localModelInfo.name + ' ist auf diesem Gerät gespeichert.'}
       : {state: 'not_installed', message: notInstalled};
   } catch {
@@ -112,6 +139,7 @@ export async function removeLocalModel() {
   await Promise.all(localModelAssets.map(async ([cacheName, url]) => {
     if (await caches.has(cacheName)) await (await caches.open(cacheName)).delete(url);
   }));
+  if (await caches.has(runtimeCache)) await (await caches.open(runtimeCache)).delete(verificationUrl);
   return localModelStatus();
 }
 

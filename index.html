@@ -1,14 +1,26 @@
 <!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="theme-color" content="#101210"><meta name="apple-mobile-web-app-capable" content="yes"><title>HotteAI – Deine eigene KI</title><link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon.png"><style>
 :root{color-scheme:dark;--bg:#101210;--side:#191c19;--card:#202420;--line:#343b35;--text:#f4f6f2;--muted:#a9b5aa;--accent:#b9f4b0;--on:#162514;--user:#2b382d;--warn:#ffd28a}*{box-sizing:border-box}body.light{color-scheme:light;--bg:#f8faf6;--side:#edf1eb;--card:#fff;--line:#d6ded4;--text:#1b281d;--muted:#526453;--accent:#286c39;--on:#fff;--user:#e0eddc;--warn:#854e00}body{margin:0;background:var(--bg);color:var(--text);font:15px/1.5 system-ui,-apple-system,sans-serif}button,input,textarea,select{font:inherit;color:inherit}button{cursor:pointer;border:1px solid var(--line);border-radius:11px;background:var(--card);padding:9px 13px}button:hover{border-color:var(--accent)}button:disabled{opacity:.45;cursor:not-allowed}button.primary{background:var(--accent);color:var(--on);border:0;font-weight:700}button.flat{background:transparent;border:0}button.small{font-size:12px;padding:5px 8px}a{color:var(--accent);overflow-wrap:anywhere}input,textarea,select{background:var(--bg);border:1px solid var(--line);border-radius:9px;padding:10px;width:100%}textarea{resize:vertical;min-height:44px}#app{display:grid;grid-template-columns:270px 1fr;height:100dvh}aside{background:var(--side);border-right:1px solid var(--line);padding:20px 14px;display:flex;flex-direction:column;gap:12px;min-height:0}#brand{font-size:22px;font-weight:800;letter-spacing:-.7px;display:flex;align-items:center;gap:9px}.logo{background:var(--accent);color:var(--on);border-radius:12px;display:inline-grid;place-items:center;width:34px;height:34px;font-weight:900}#history{overflow:auto;flex:1;min-height:0}.history-item{display:flex;align-items:center;margin:3px 0;border-radius:9px}.history-item.active{background:var(--card)}.history-item>button:first-child{flex:1;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}main{min-width:0;min-height:0;display:flex;flex-direction:column}header{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:12px 20px;border-bottom:1px solid var(--line)}.row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.muted{color:var(--muted);font-size:12px}.status{min-width:0;overflow-wrap:anywhere;display:flex;align-items:center;gap:6px;color:var(--muted);font-size:12px}.dot{background:#a8a8a8;width:8px;height:8px;border-radius:50%}.dot.ready{background:#75c780}.dot.busy{background:#e2af55}#progress{width:100%;height:4px;border:0;accent-color:var(--accent)}#messages{flex:1;min-height:0;overflow:auto;scroll-behavior:smooth;padding:25px max(16px,calc((100% - 760px)/2)) 15px}.welcome{max-width:680px;margin:6vh auto;text-align:center}.welcome h1{font-size:clamp(29px,5vw,47px);letter-spacing:-1.6px;line-height:1.13;margin:14px 0}.welcome p{color:var(--muted)}.eyebrow{font-size:11px;letter-spacing:2px;color:var(--accent);font-weight:700}.suggestions{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:24px;text-align:left}.suggestions button{text-align:left;padding:15px;min-height:74px}.suggestions strong{display:block}.msg{margin:0 0 25px;overflow-wrap:anywhere}.msg.user{display:flex;align-items:flex-end;flex-direction:column}.bubble{max-width:88%;padding:12px 16px;border-radius:19px 19px 5px 19px;background:var(--user);white-space:pre-wrap}.answer{white-space:pre-wrap;font-size:15px;line-height:1.65}.answer h1,.answer h2,.answer h3{margin:12px 0;font-size:1.22em;white-space:normal}.answer pre{white-space:pre;overflow:auto;background:var(--card);border:1px solid var(--line);padding:12px;border-radius:9px;position:relative}.answer code{font-family:ui-monospace,monospace;font-size:.9em}.answer pre button{display:block;margin-left:auto}.message-head{font-size:12px;color:var(--muted);font-weight:650;margin-bottom:8px}.actions{display:flex;gap:4px;flex-wrap:wrap;margin-top:6px}.sources{font-size:12px;border-left:2px solid var(--accent);padding-left:12px;color:var(--muted);margin:10px 0}.sources a{display:block}.filetag{font-size:12px;border:1px solid var(--line);padding:4px 8px;border-radius:7px;display:inline-flex;gap:5px;align-items:center;margin:4px}.notice{color:var(--warn);font-size:13px;white-space:pre-wrap}.composer-wrap{padding:10px max(14px,calc((100% - 780px)/2)) max(12px,env(safe-area-inset-bottom));background:var(--bg)}.composer{border:1px solid var(--line);border-radius:20px;background:var(--card);padding:9px 12px}.composer textarea{background:transparent;border:0;resize:none;outline:0;min-height:60px;max-height:160px;padding:7px 4px}.tools{display:flex;gap:5px;align-items:center;flex-wrap:wrap}.tools .spacer{flex:1}.toggle.on{border-color:var(--accent);color:var(--accent)}.footer{text-align:center;color:var(--muted);font-size:11px;margin-top:8px}dialog{border:1px solid var(--line);border-radius:18px;background:var(--side);color:var(--text);padding:23px;width:min(560px,calc(100% - 24px));max-height:88dvh;overflow:auto}dialog::backdrop{background:#0008}dialog h2{margin:0 0 12px;font-size:22px}label.field{display:block;margin:12px 0;font-size:13px}label.field>*{margin-top:5px}#menu{display:none}#overlay{display:none}#toast{position:fixed;bottom:15px;left:50%;transform:translateX(-50%);background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 16px;z-index:10;max-width:90%;box-shadow:0 6px 30px #0004}#toast[hidden], [hidden]{display:none!important}.memory-entry{padding:10px;border-bottom:1px solid var(--line);white-space:pre-wrap;overflow-wrap:anywhere}.memory-entry button{float:right;margin-left:10px}#newChatHeader{white-space:nowrap;min-height:40px}header>.row:last-child{justify-content:flex-end}#modelLabel{max-width:42vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}@media(max-width:720px){#app{grid-template-columns:1fr}aside{position:fixed;z-index:4;inset:0 auto 0 0;width:min(310px,86vw);transform:translateX(-105%);transition:.2s}aside.open{transform:none}#overlay.open{display:block;position:fixed;inset:0;background:#0008;z-index:3}#menu{display:inline-block}header{padding:10px 12px}.welcome{margin:3vh auto}.suggestions{gap:7px}.tools button{padding:7px 8px}.msg{margin-bottom:20px}.bubble{max-width:94%}#messages{padding-top:16px}}@media(max-width:365px){.suggestions{grid-template-columns:1fr}.tools{gap:3px}}
 .answer table{border-collapse:collapse;white-space:normal;width:100%;font-size:13px;margin:12px 0}.answer th,.answer td{border:1px solid var(--line);padding:7px;vertical-align:top}.answer th{background:var(--card);text-align:left}.table-scroll{overflow:auto;max-width:100%}.answer details{margin-top:10px;font-size:13px}.answer ul{white-space:normal}@media print{aside,header,.composer-wrap,.actions,#overlay,#progress{display:none!important}#app,main,#messages{display:block;height:auto;overflow:visible;background:white;color:black}body{background:white;color:black}.msg{break-inside:avoid}.bubble{background:#eee}.answer th{background:#eee}}
-</style></head><body><div id="app"><div id="overlay"></div><aside id="sidebar"><div id="brand"><span class="logo">H</span> HotteAI</div><button class="primary" id="newChat" type="button">＋ Neuer Chat</button><input id="searchHistory" placeholder="Chats durchsuchen …" aria-label="Chats durchsuchen"><select id="filterProject" aria-label="Projekte filtern"><option value="">Alle Projekte</option></select><div class="muted">DEINE GESPRÄCHE</div><div id="history"></div><button id="memoryOpen">◉ Gedächtnis</button><button id="settingsOpen">⚙ Einstellungen & Modelle</button><div class="muted">Version 3.2 · Chatverlauf auf diesem Gerät.</div></aside><main><header><div class="row"><button id="menu" class="flat" aria-label="Menü">☰</button><button id="newChatHeader" class="primary small" type="button">＋ Neuer Chat</button><button id="modelLabel" class="flat" title="Modell auswählen">HotteAI 3.2 · Cloud ▾</button></div><div class="row"><span class="status"><span id="dot" class="dot"></span><span id="status" role="status">Nicht verbunden</span></span><button class="small" id="projectBtn" title="Projekt zuordnen">Projekt</button></div></header><progress id="progress" max="1" value="0" hidden></progress><div id="messages" aria-live="polite"></div><div class="composer-wrap"><div id="pending"></div><div class="composer"><textarea id="prompt" placeholder="Frag HotteAI …" aria-label="Deine Nachricht"></textarea><div class="tools"><button id="attach" title="Textdatei, PDF, Word oder Excel hinzufügen">＋ Datei</button><button id="imageAttach" type="button" title="Bild für die Analyse mit Gemini hinzufügen">＋ Bild</button><button id="research" class="toggle" title="Internetrecherche (online)">◎ Web</button><button id="calcOpen" title="Lokaler Taschenrechner">± Rechnen</button><button id="deep" class="toggle" title="Ausführlicher Antwortmodus">◈ Denken</button><button id="voice" title="Spracheingabe">🎙</button><span class="spacer"></span><button id="stop" hidden>■ Stopp</button><button id="send" class="primary" aria-label="Nachricht senden">↑ Senden</button></div></div><div id="modeFooter" class="footer">Cloud-KI · Antworten können Fehler enthalten.</div></div></main></div><input id="fileInput" type="file" accept=".txt,.md,.csv,.json,.log,.pdf,.html,.xml,.js,.py,.ts,.css,.yaml,.yml,.docx,.xlsx" multiple hidden><input id="imageInput" type="file" accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp" hidden><input id="importFile" type="file" accept="application/json,.json" hidden><dialog id="settings"><div class="row" style="justify-content:space-between"><h2>Einstellungen</h2><button class="flat" data-close>✕</button></div><label class="field">KI-Betrieb<select id="executionMode"><option value="cloud">Cloud über deinen Worker</option><option value="local">Nur auf diesem Gerät</option></select></label>
+</style></head><body><div id="app"><div id="overlay"></div><aside id="sidebar"><div id="brand"><span class="logo">H</span> HotteAI</div><button class="primary" id="newChat" type="button">＋ Neuer Chat</button><input id="searchHistory" placeholder="Chats durchsuchen …" aria-label="Chats durchsuchen"><select id="filterProject" aria-label="Projekte filtern"><option value="">Alle Projekte</option></select><div class="muted">DEINE GESPRÄCHE</div><div id="history"></div><button id="memoryOpen">◉ Gedächtnis</button><button id="settingsOpen">⚙ Einstellungen & Modelle</button><div class="muted">Version 3.2.2 · Chatverlauf auf diesem Gerät.</div></aside><main><header><div class="row"><button id="menu" class="flat" aria-label="Menü">☰</button><button id="newChatHeader" class="primary small" type="button">＋ Neuer Chat</button><button id="modelLabel" class="flat" title="Modell auswählen">HotteAI 3.2.2 · Cloud ▾</button></div><div class="row"><span class="status"><span id="dot" class="dot"></span><span id="status" role="status">Nicht verbunden</span></span><button class="small" id="projectBtn" title="Projekt zuordnen">Projekt</button></div></header><progress id="progress" max="1" value="0" hidden></progress><div id="messages" aria-live="polite"></div><div class="composer-wrap"><div id="pending"></div><div class="composer"><textarea id="prompt" placeholder="Frag HotteAI …" aria-label="Deine Nachricht"></textarea><div class="tools"><button id="attach" title="Textdatei, PDF, Word oder Excel hinzufügen">＋ Datei</button><button id="imageAttach" type="button" title="Bild für die Analyse mit Gemini hinzufügen">＋ Bild</button><button id="research" class="toggle" title="Internetrecherche (online)">◎ Web</button><button id="calcOpen" title="Lokaler Taschenrechner">± Rechnen</button><button id="deep" class="toggle" title="Ausführlicher Antwortmodus">◈ Denken</button><button id="voice" title="Spracheingabe">🎙</button><span class="spacer"></span><button id="stop" hidden>■ Stopp</button><button id="send" class="primary" aria-label="Nachricht senden">↑ Senden</button></div></div><div id="modeFooter" class="footer">Cloud-KI · Antworten können Fehler enthalten.</div></div></main></div><input id="fileInput" type="file" accept=".txt,.md,.csv,.json,.log,.pdf,.html,.xml,.js,.py,.ts,.css,.yaml,.yml,.docx,.xlsx" multiple hidden><input id="imageInput" type="file" accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp" hidden><input id="importFile" type="file" accept="application/json,.json" hidden><dialog id="settings"><div class="row" style="justify-content:space-between"><h2>Einstellungen</h2><button class="flat" data-close>✕</button></div><label class="field">KI-Betrieb<select id="executionMode"><option value="cloud">Cloud über deinen Worker</option><option value="local">Nur auf diesem Gerät</option></select></label>
 <section id="localSettings" hidden>
 <p class="muted">Nach dem einmaligen Modelldownload laufen Textantworten direkt auf diesem Gerät. Web-Recherche, Bildanalyse, PDF-Import und Browser-Spracheingabe sind in diesem Modus deaktiviert.</p>
 <p id="localModelInfo" class="muted" role="status"></p>
 <div class="row"><button id="installLocalModel" class="primary" type="button">Lokales Modell herunterladen</button><button id="cancelLocalModel" type="button" hidden>Download abbrechen</button><button id="removeLocalModel" type="button" hidden>Modell entfernen</button></div>
 <progress id="localModelProgress" max="1" value="0" hidden></progress>
 </section>
-<section id="cloudSettings"><label class="field">Cloud-Modell<select id="modelSelect"><option value="auto">Automatisch · schnell oder stark</option><option value="openai/gpt-oss-20b">Schnell · GPT-OSS 20B</option><option value="openai/gpt-oss-120b">Max · GPT-OSS 120B</option></select></label><label class="field">Deine Worker-Adresse (HTTPS)<input id="cloudUrl" type="url" placeholder="https://hotteai.DEIN-NAME.workers.dev" autocomplete="off"></label><label class="field">Privater HotteAI-Zugangscode<input id="cloudToken" type="password" autocomplete="off" placeholder="APP_TOKEN, nicht der Groq-Schlüssel"></label><label class="row"><input type="checkbox" id="rememberAccess" style="width:auto"> Zugang auf diesem Gerät merken</label><p class="muted">Die API-Schlüssel der KI-Anbieter bleiben ausschließlich auf deinem Worker. Nur der private Zugangscode wird optional im Browser gespeichert. Nicht auf gemeinsam genutzten Geräten speichern.</p><div class="row"><button id="loadModel" class="primary">Verbindung testen &amp; speichern</button><button id="unloadModel">Zugang entfernen</button></div><div id="engineInfo" class="muted" style="margin:8px 0" role="status">Noch kein Cloud-Zugang eingerichtet.</div>
+<section id="cloudSettings">
+<p id="cloudEndpointHint" class="muted">Die HotteAI-Serveradresse ist voreingestellt.</p>
+<label class="field">Privater HotteAI-Zugangscode<input id="cloudToken" type="password" autocomplete="off" placeholder="Privaten Zugangscode eingeben"></label>
+<label class="row"><input type="checkbox" id="rememberAccess" style="width:auto" checked> Zugang auf diesem Gerät merken</label>
+<p class="muted">Nutze den privaten Zugangscode deiner HotteAI-Installation. Die API-Schlüssel der Anbieter bleiben auf dem Worker.</p>
+<div class="row"><button id="loadModel" class="primary" type="button">Cloud verbinden</button><button id="unloadModel" type="button" hidden>Zugang entfernen</button></div>
+<div id="engineInfo" class="muted" style="margin:8px 0" role="status">Noch kein Cloud-Zugang eingerichtet.</div>
+<label class="field">Cloud-Modell<select id="modelSelect"><option value="auto">Automatisch · schnell oder stark</option><option value="openai/gpt-oss-20b">Schnell · GPT-OSS 20B</option><option value="openai/gpt-oss-120b">Max · GPT-OSS 120B</option></select></label>
+<details id="workerOverride">
+  <summary>Eigene Worker-Adresse</summary>
+  <label class="field">Abweichende HTTPS-Adresse<input id="cloudUrl" type="url" placeholder="https://…workers.dev" autocomplete="off"></label>
+  <p class="muted">Leer lassen, um die voreingestellte HotteAI-Adresse zu verwenden. Jeder Worker hat seinen eigenen Zugangscode.</p>
+</details>
 <ul id="providerInfo" class="muted" aria-label="Anbieterstatus und Kontingente" hidden></ul>
 <label class="row"><input type="checkbox" id="allowProviderFallback" style="width:auto"> Bei Ausfällen freigegebene Ersatzanbieter verwenden</label>
 <p class="muted">Wenn diese Option aktiv ist, können deine Frage, übernommene Chatnachrichten und Textauszüge aus Anhängen an einen auf deinem Worker freigegebenen Ersatzanbieter gesendet werden.</p>
@@ -16,16 +28,37 @@
 <p class="muted">Standardmäßig verwendet der Worker nur ausdrücklich als kostenfrei konfigurierte Modelle und Zugänge. Die Kostenfreigabe gilt zusätzlich zu den Einstellungen deines Workers.</p>
 </section><label class="field">Persönlichkeit / Anweisungen<textarea id="persona" rows="3" placeholder="Wie soll deine KI antworten?"></textarea></label><label class="row"><input type="checkbox" id="autoContinue" style="width:auto"> Lange Antworten einmal automatisch fortsetzen</label><label class="row"><input type="checkbox" id="qualityCheck" style="width:auto"> KI-Gegenprüfung im Denkmodus (zusätzliche Anfragen)</label><label class="field">Kreativität <span id="tempValue"></span><input id="temp" type="range" min="0.1" max="1.2" step="0.1"></label><label class="field">Darstellung<select id="theme"><option value="dark">Dunkel</option><option value="light">Hell</option></select></label><label class="row"><input type="checkbox" id="autoMemory" style="width:auto"> Relevante frühere Chats als Kontext verwenden</label><p class="muted">HotteAI sucht lokal nach passenden Nachrichten innerhalb desselben Projekts und überträgt ausgewählte Treffer als Kontext. Manuell gespeicherte Gedächtniseinträge gelten projektübergreifend.</p><div class="row"><button id="backup">Chat-Backup exportieren</button><button id="importBtn">Backup / ChatGPT-Export importieren</button><button id="clearAll">Alle Chats & Gedächtnis löschen</button></div><p class="muted">Exportdateien sind unverschlüsselt. Im Cloud-Modus erhält der verwendete Anbieter deine Frage und ausgewählten Kontext. Web-Recherche kann einen Suchdienst und Spracheingabe einen Browserdienst nutzen. PDF-Import lädt bei Bedarf PDF.js. Das Betriebssystem kann Browserdaten löschen.</p><button id="saveSettings" class="primary">Schließen</button></dialog><dialog id="memoryDialog"><div class="row" style="justify-content:space-between"><h2>Dein Gedächtnis</h2><button class="flat" data-close>✕</button></div><p class="muted">Gespeicherte Einträge können als Kontext in neuen Chats verwendet werden. Du kannst im Browser Schutz vor automatischem Löschen beantragen.</p><textarea id="memoryInput" placeholder="z. B. Ich bevorzuge kurze, direkte Antworten."></textarea><div class="row"><button id="memoryAdd" class="primary">Speichern</button><button id="persistMemory">Browserspeicher schützen</button></div><div id="memoryList"></div></dialog><div id="toast" hidden role="status"></div>
 <script type="module">
-import {directAnswer} from './math.js';
+import {VERSION,directAnswer} from './math.js';
 import {localModelInfo, localModelStatus, installLocalModel, removeLocalModel, generateLocalReply} from './local-model.js';
 
-const $=id=>document.getElementById(id); const key='hotteai-v1'; const uid=()=>globalThis.crypto?.randomUUID?.()||Date.now().toString(36)+Math.random().toString(36).slice(2); const base={chats:[],memories:[],active:null,settings:{model:'auto',persona:'Antworte auf Deutsch, verständlich, direkt und praktisch. Gib Unsicherheit offen an.',temp:0.6,theme:'dark',autoMemory:true,autoContinue:true,qualityCheck:true,allowProviderFallback:false,allowPaidUsage:false,paidWorker:null,executionMode:'cloud'}}; let state;try{state=JSON.parse(localStorage.getItem(key))||structuredClone(base)}catch{state=structuredClone(base)} state.settings={...base.settings,...state.settings};let generation=null,loading=false,attachments=[],attachmentContext=0,documentReads=0,pendingImage=null,imagePreparing=false,research=false,deep=false,toastTimer,recognition=null;const MODELS=['auto','openai/gpt-oss-20b','openai/gpt-oss-120b'];if(!MODELS.includes(state.settings.model))state.settings.model='auto';const ACCESS='hotteai-cloud-access-v2';let access={url:'',token:'',remember:false};try{access={...access,...JSON.parse(localStorage.getItem(ACCESS)||'{}')}}catch{};let lastHealth=null,lastProvider=null,workerVersion=null,connectionError=null;
+const $=id=>document.getElementById(id); const key='hotteai-v1'; const uid=()=>globalThis.crypto?.randomUUID?.()||Date.now().toString(36)+Math.random().toString(36).slice(2); const base={chats:[],memories:[],active:null,settings:{model:'auto',persona:'Antworte auf Deutsch, verständlich, direkt und praktisch. Gib Unsicherheit offen an.',temp:0.6,theme:'dark',autoMemory:true,autoContinue:true,qualityCheck:true,allowProviderFallback:false,allowPaidUsage:false,paidWorker:null,executionMode:'cloud'}}; let state;try{state=JSON.parse(localStorage.getItem(key))||structuredClone(base)}catch{state=structuredClone(base)} state.settings={...base.settings,...state.settings};let generation=null,loading=false,attachments=[],attachmentContext=0,documentReads=0,pendingImage=null,imagePreparing=false,research=false,deep=false,toastTimer,recognition=null;const MODELS=['auto','openai/gpt-oss-20b','openai/gpt-oss-120b'];if(!MODELS.includes(state.settings.model))state.settings.model='auto';const ACCESS='hotteai-cloud-access-v2';let access={url:'',token:'',remember:false};try{access={...access,...JSON.parse(localStorage.getItem(ACCESS)||'{}')}}catch{};const DEFAULT_WORKER='https://hotteai-05d1.tonikausbrbannerh.workers.dev';
+let lastHealth=null,lastProvider=null,workerVersion=null,connectionError=null,connectionErrorDetail=null;
+let accessProbe=null;
 const providerStatuses=new Map();
 let modelStatus=null, modelInstall=null, localStatusCheck=0;
 function localOnly(){return state.settings.executionMode==='local'}
 function paidAllowed(){return state.settings.allowPaidUsage===true&&state.settings.paidWorker===access.url}
-function generating(){return generation!==null}function ready(){return Boolean(access.url&&access.token)}function endpoint(s){let u=new URL(s);if(u.protocol!=='https:'||!u.hostname.endsWith('.workers.dev')||u.username||u.password||u.search||u.hash||!['','/'].includes(u.pathname))throw Error('Bitte die HTTPS-Adresse deines eigenen workers.dev-Workers ohne Zusatzpfad eingeben.');return u.origin}function readAccess(){let url=endpoint($('cloudUrl').value.trim()),token=$('cloudToken').value.trim();if(token.length<24)throw Error('Der private Zugangscode muss mindestens 24 Zeichen haben.');return {url,token,remember:$('rememberAccess').checked}}function storeAccess(a){
-  if(a.url!==access.url||a.token!==access.token){
+function generating(){return generation!==null}
+function ready(){return Boolean(access.url&&access.token)}
+function endpoint(value){
+  let url;
+  try{url=new URL(value)}catch{throw Error('Gib die HTTPS-Adresse deines eigenen workers.dev-Workers ein.')}
+  if(url.protocol!=='https:'||!url.hostname.endsWith('.workers.dev')||url.username||url.password||url.search||url.hash||!['','/'].includes(url.pathname)){
+    throw Error('Gib die HTTPS-Adresse deines eigenen workers.dev-Workers ohne Zusatzpfad ein.');
+  }
+  return url.origin;
+}
+function selectedEndpoint(){return endpoint($('cloudUrl').value.trim()||DEFAULT_WORKER)}
+function readAccess(){
+  const url=selectedEndpoint();
+  const token=$('cloudToken').value.trim();
+  if(token.length<24)throw Error('Der private Zugangscode muss mindestens 24 Zeichen haben.');
+  return {url,token,remember:$('rememberAccess').checked};
+}
+function sameAccess(a,b){return a?.url===b?.url&&a?.token===b?.token}
+function storeAccess(configuration){
+  if(!sameAccess(configuration,access)){
+    stopAccessProbe();
     forgetProviderStatus();
     if(paidAllowed()){
       state.settings.allowPaidUsage=false;
@@ -34,7 +67,14 @@ function generating(){return generation!==null}function ready(){return Boolean(a
       save();
     }
   }
-  access=a;try{if(a.remember)localStorage.setItem(ACCESS,JSON.stringify(a));else localStorage.removeItem(ACCESS)}catch{toast('Zugang konnte nicht dauerhaft gespeichert werden.')}updateButtons()}function modelName(){return ({auto:'Automatisch','openai/gpt-oss-20b':'GPT-OSS 20B','openai/gpt-oss-120b':'GPT-OSS 120B'})[state.settings.model]||'Automatisch'}
+  access=configuration;
+  try{
+    if(access.remember)localStorage.setItem(ACCESS,JSON.stringify(access));
+    else localStorage.removeItem(ACCESS);
+  }catch{toast('Zugang konnte nicht dauerhaft gespeichert werden.')}
+  updateButtons();
+}
+function modelName(){return ({auto:'Automatisch','openai/gpt-oss-20b':'GPT-OSS 20B','openai/gpt-oss-120b':'GPT-OSS 120B'})[state.settings.model]||'Automatisch'}
 function save(){try{localStorage.setItem(key,JSON.stringify(state));return true}catch{toast('Speicher voll oder gesperrt. Bitte Backup exportieren.');return false}}function toast(t){$('toast').textContent=t;$('toast').hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').hidden=true,5000)}function setStatus(t,kind=''){$('status').textContent=t;$('dot').className='dot '+kind}function active(){return state.chats.find(c=>c.id===state.active)}
 function newChat(){
   cancelGenerationForNewChat();
@@ -102,7 +142,7 @@ function tableRows(text){
 }
 function markdown(node,text){node.replaceChildren();let lines=text.split('\n'),from=0;for(let t of tableRows(text)){if(t.start>from){let b=mk('div');markdownPlain(b,lines.slice(from,t.start).join('\n'));node.append(b)}let outer=mk('div',null,'table-scroll'),table=mk('table');t.rows.forEach((r,i)=>{let tr=mk('tr');r.forEach(v=>{let cell=mk(i===0?'th':'td');markdownPlain(cell,v.replace(/<br\s*\/?\s*>/gi,'; '));tr.append(cell)});table.append(tr)});outer.append(table);node.append(outer);from=t.end}if(from<lines.length){let b=mk('div');markdownPlain(b,lines.slice(from).join('\n'));node.append(b)}}
 function messageNode(m,index,c){let wrap=mk('article',null,'msg '+m.role);wrap.dataset.mid=m.id;if(m.role==='user'){wrap.append(mk('div',m.text,'bubble'));for(let f of m.files||[])wrap.append(mk('span','▤ '+f.name,'filetag'));if(m.imageName)wrap.append(mk('span','Bild: '+m.imageName,'filetag'));if(m.research)wrap.append(mk('span','Web-Recherche','muted'));if(m.deep)wrap.append(mk('span','Ausführlich','muted'))}else{wrap.append(mk('div','◉ HotteAI','message-head'));let body=mk('div',null,'answer');markdown(body,m.text||'');wrap.append(body);if(m.sources?.length){let s=mk('div','Quellen:','sources');m.sources.forEach((x,i)=>{let a=mk('a',`[${i+1}] ${x.title}`);if(!/^https?:\/\//i.test(x.url))return;a.href=x.url;a.target='_blank';a.rel='noopener noreferrer';s.append(a)});wrap.append(s)}if(m.calculations?.length||m.notes?.length){let details=mk('details');details.open=Boolean(m.calculations?.length&&m.incomplete);details.append(mk('summary','Werkzeuge & Qualitätsprüfung'));for(let x of m.calculations||[])details.append(mk('div',x.expression+' = '+x.result));for(let n of m.notes||[])details.append(mk('p',n));wrap.append(details)}if(m.error)wrap.append(mk('div',m.error,'notice'))}let a=mk('div',null,'actions');a.append(action('Kopieren',()=>copy(m.text)));if(m.role==='assistant'){a.append(action('Vorlesen',()=>speak(m.text)),action('Merken',()=>{if(m.text.trim()){state.memories.push({id:uid(),text:m.text.slice(0,1500)});save();toast('Im Gedächtnis gespeichert')}}));a.append(action('Word',()=>exportWord(c.title,m.text)),action('Excel',()=>exportExcel(c.title,m.text)),action('PDF / Drucken',()=>printAnswer(c.title,m.text)));if(index===c.messages.length-1&&!c.messages[index-1]?.imageName){if(generation?.output!==m&&(m.incomplete||m.error?.includes('Antwortlimit')))a.append(action(m.text||m.cloudRetry?'Fortsetzen':'Erneut versuchen',()=>generate(c,m)));a.append(action('↻ Neu',()=>{if(generating()||!confirm('Letzte Antwort neu erstellen?'))return;c.messages.pop();save();generate(c)}))}}else if(!m.imageName)a.append(action('Bearbeiten',()=>{if(generating())return;let t=prompt('Nachricht bearbeiten (erstellt einen neuen Gesprächszweig ab hier):',m.text);if(t?.trim()){let branch={...c,id:uid(),title:c.title+' (Variante)',created:Date.now(),messages:structuredClone(c.messages.slice(0,index+1))};branch.messages[index].text=t.trim();state.chats.unshift(branch);state.active=branch.id;resetAttachments();renderPending();save();generate(branch)}}));wrap.append(a);return wrap}
-function render(){renderHistory();let c=active(),root=$('messages');root.replaceChildren();$('projectBtn').textContent=c?.project||'Projekt';if(!c||!c.messages.length){let w=mk('div',null,'welcome');w.append(mk('h1','Was machen wir heute?'),mk('p','Beginne ein neues Gespräch.'));let g=mk('div',null,'suggestions');for(let [h,p] of [['Etwas erklären','Erkläre mir ein schwieriges Thema einfach und mit Beispielen.'],['Einen Plan erstellen','Erstelle mir einen strukturierten Wochenplan.'],['Text schreiben','Hilf mir, einen professionellen Brief zu schreiben.'],['Technik & Ideen','Hilf mir bei einer technischen Fehlersuche.']]){let b=action('',()=>{$('prompt').value=p;$('prompt').focus()});b.append(mk('strong',h),mk('span',p,'muted'));g.append(b)}w.append(g);if(localOnly()&&modelStatus?.state!=='installed')w.append(action('Lokales Modell einrichten',openSettings,'primary'));else if(!localOnly()&&!ready())w.append(action('Cloud-Zugang einrichten',openSettings,'primary'));root.append(w)}else c.messages.forEach((m,i)=>root.append(messageNode(m,i,c)));root.scrollTop=root.scrollHeight;updateButtons()}
+function render(){renderHistory();let c=active(),root=$('messages');root.replaceChildren();$('projectBtn').textContent=c?.project||'Projekt';if(!c||!c.messages.length){let w=mk('div',null,'welcome');w.append(mk('h1','Was machen wir heute?'),mk('p','Beginne ein neues Gespräch.'));let g=mk('div',null,'suggestions');for(let [h,p] of [['Etwas erklären','Erkläre mir ein schwieriges Thema einfach und mit Beispielen.'],['Einen Plan erstellen','Erstelle mir einen strukturierten Wochenplan.'],['Text schreiben','Hilf mir, einen professionellen Brief zu schreiben.'],['Technik & Ideen','Hilf mir bei einer technischen Fehlersuche.']]){let b=action('',()=>{$('prompt').value=p;$('prompt').focus()});b.append(mk('strong',h),mk('span',p,'muted'));g.append(b)}w.append(g);if(localOnly()&&modelStatus?.state!=='installed')w.append(action('Lokales Modell einrichten',openSettings,'primary'));else if(!localOnly()&&!ready())w.append(action('Cloud verbinden',openSettings,'primary'));root.append(w)}else c.messages.forEach((m,i)=>root.append(messageNode(m,i,c)));root.scrollTop=root.scrollHeight;updateButtons()}
 function updateButtons(){
   const blocked=generating()||loading||Boolean(modelInstall);
   $('send').disabled=blocked||imagePreparing;
@@ -117,7 +157,7 @@ function updateButtons(){
   $('localModelProgress').hidden=!modelInstall;
   $('imageAttach').disabled=localOnly();
   $('voice').disabled=localOnly();
-  $('modelLabel').textContent='HotteAI 3.2 · '+(localOnly()?'Lokal':modelName())+' ▾';
+  $('modelLabel').textContent='HotteAI '+VERSION+' · '+(localOnly()?'Lokal':modelName())+' ▾';
   $('modeFooter').textContent=(localOnly()?'KI auf diesem Gerät':'Cloud-KI')+' · Antworten können Fehler enthalten.';
 }
 function resetAttachments(){
@@ -168,9 +208,10 @@ function openSettings(){
   $('qualityCheck').checked=state.settings.qualityCheck;
   $('allowProviderFallback').checked=state.settings.allowProviderFallback===true;
   $('allowPaidUsage').checked=paidAllowed();
-  $('cloudUrl').value=access.url;
+  $('cloudUrl').value=access.url===DEFAULT_WORKER?'':access.url;
+  $('workerOverride').open=false;
   $('cloudToken').value=access.token;
-  $('rememberAccess').checked=access.remember;
+  $('rememberAccess').checked=ready()?access.remember:true;
   renderEngineSettings();
   $('settings').showModal();
   closeSide();
@@ -192,7 +233,10 @@ function renderEngineSettings(){
   $('localSettings').hidden=!localOnly();
   $('cloudSettings').hidden=localOnly();
   $('allowPaidUsage').disabled=!ready();
-  $('engineInfo').textContent=lastHealth?healthDescription(lastHealth):ready()?'Cloud-Zugang eingerichtet. Anbieter noch nicht geprüft.':'Noch kein Cloud-Zugang eingerichtet.';
+  $('loadModel').textContent=ready()?'Verbindung prüfen & speichern':'Cloud verbinden';
+  $('unloadModel').hidden=!ready();
+  $('cloudEndpointHint').textContent=access.url&&access.url!==DEFAULT_WORKER?'Ein eigener Worker ist für diesen Zugang gespeichert.':'Die HotteAI-Serveradresse ist voreingestellt.';
+  $('engineInfo').textContent=connectionErrorDetail||(lastHealth?healthDescription(lastHealth):accessProbe?'Gespeicherter Zugang wird geprüft …':ready()?'Cloud-Zugang eingerichtet. Anbieter noch nicht geprüft.':'Noch kein Cloud-Zugang eingerichtet.');
   if(!modelInstall)$('localModelInfo').textContent=modelStatus?.message||'Prüfe, ob dieses Gerät das lokale Modell ausführen kann.';
   renderProviders();
 }
@@ -203,6 +247,7 @@ function selectExecutionMode(){
   }
   state.settings.executionMode=$('executionMode').value==='local'?'local':'cloud';
   if(localOnly()){
+    stopAccessProbe();
     pendingImage=null;
     research=false;
     if(recognition){
@@ -219,6 +264,7 @@ function selectExecutionMode(){
   connectedStatus();
   renderPending();
   render();
+  if(!localOnly())probeSavedAccess();
 }
 async function refreshLocalStatus(){
   if(modelInstall)return;
@@ -289,6 +335,7 @@ function forgetProviderStatus(){
   lastProvider=null;
   workerVersion=null;
   connectionError=null;
+  connectionErrorDetail=null;
   providerStatuses.clear();
   renderProviders();
 }
@@ -304,11 +351,13 @@ function recordProviderData(data){
 }
 function cloudFailure(data,status){
   const upstream=Number.isInteger(data?.providerHttpStatus)?' · Anbieter HTTP '+data.providerHttpStatus:'';
-  return Object.assign(Error((typeof data?.error==='string'?data.error:'Serverfehler')+' (Worker HTTP '+status+')'+upstream),{
+  const retryAt=data?.providerError?.retryAt??data?.providerStatus?.retryAt;
+  const wait=Number.isFinite(retryAt)&&retryAt>Date.now()?' · Erneut ab '+providerTime(retryAt):'';
+  return Object.assign(Error((typeof data?.error==='string'?data.error:'Serverfehler')+' (Worker HTTP '+status+')'+upstream+wait),{
     kind:data?.code||data?.providerError?.kind||data?.providerStatus?.kind||'http',status,data
   });
 }
-async function streamedReply(response,signal,onCheckpoint){
+async function streamedReply(response,signal,{onCheckpoint,onWaiting}){
   const reader=response.body?.getReader();
   if(!reader)throw Error('Der Worker hat keine Antwortdaten gesendet.');
   const decoder=new TextDecoder();
@@ -319,6 +368,10 @@ async function streamedReply(response,signal,onCheckpoint){
     if(event?.type==='start')return;
     if(event?.type==='checkpoint'&&event.data&&typeof event.data==='object'){
       onCheckpoint(event.data);
+      return;
+    }
+    if(event?.type==='waiting'&&event.data&&typeof event.data==='object'){
+      onWaiting(event.data);
       return;
     }
     if(event?.type==='result'&&event.data&&typeof event.data==='object')return event.data;
@@ -354,13 +407,13 @@ async function streamedReply(response,signal,onCheckpoint){
     reader.releaseLock();
   }
 }
-async function cloudRequest(configuration,path,body,signal,onCheckpoint){
+async function cloudRequest(configuration,path,body,signal,streamEvents){
   if(localOnly())throw Error('Cloud-Anfragen sind im lokalen Modus gesperrt.');
   let response;
   try{
     response=await fetch(endpoint(configuration.url)+path,{
       method:body?'POST':'GET',
-      headers:{Authorization:'Bearer '+configuration.token,...(body?{'Content-Type':'application/json'}:{}),...(onCheckpoint?{Accept:'application/x-ndjson'}:{})},
+      headers:{Authorization:'Bearer '+configuration.token,...(body?{'Content-Type':'application/json'}:{}),...(streamEvents?{Accept:'application/x-ndjson'}:{})},
       body:body?JSON.stringify(body):undefined,
       signal,cache:'no-store',redirect:'error'
     });
@@ -368,8 +421,8 @@ async function cloudRequest(configuration,path,body,signal,onCheckpoint){
     if(signal?.aborted)throw signal.reason||error;
     throw Object.assign(Error('Worker nicht erreichbar. Prüfe Internetverbindung und Worker-Adresse.'),{kind:'network'});
   }
-  if(response.ok&&onCheckpoint&&response.headers.get('Content-Type')?.toLowerCase().includes('application/x-ndjson')){
-    return streamedReply(response,signal,onCheckpoint);
+  if(response.ok&&streamEvents&&response.headers.get('Content-Type')?.toLowerCase().includes('application/x-ndjson')){
+    return streamedReply(response,signal,streamEvents);
   }
   let text;
   try{text=await response.text()}
@@ -406,6 +459,7 @@ function applyHealth(health){
   lastHealth=health;
   lastProvider=null;
   connectionError=null;
+  connectionErrorDetail=null;
   workerVersion=health.version;
   recordProviderData(health);
   if(health.primary&&!providerStatuses.has('Groq\n'))recordProviderData({providers:[{provider:'Groq',...health.primary}]});
@@ -420,6 +474,7 @@ function connectedStatus(){
   }
   if(navigator.onLine===false){setStatus('Offline');return}
   if(!ready()){setStatus('Nicht verbunden');return}
+  if(accessProbe){setStatus('Prüft Cloud-Zugang …','busy');return}
   if(connectionError){setStatus(connectionError);return}
   if(lastProvider?.provider){
     const label=lastProvider.provider+(lastProvider.model?' · '+lastProvider.model:'');
@@ -432,6 +487,46 @@ function connectedStatus(){
   if(lastHealth){setStatus('KI eingeschränkt');return}
   setStatus('Cloud konfiguriert');
 }
+function checkCloudHealth(configuration,signal){
+  if(accessProbe&&sameAccess(accessProbe.configuration,configuration))return accessProbe.pending;
+  const deadline=AbortSignal.timeout(20000);
+  return cloudRequest(configuration,'/health',null,signal?AbortSignal.any([signal,deadline]):deadline);
+}
+function showHealthError(error){
+  const timedOut=error?.name==='TimeoutError';
+  connectionErrorDetail=timedOut?'Zeitlimit für die Worker-Verbindungsprüfung erreicht.':error.message;
+  connectionError=error.status===401?'Zugangscode abgelehnt':timedOut?'Zeitlimit beim Worker':error.kind==='network'&&!error.data?'Worker nicht erreichbar':null;
+  renderEngineSettings();
+}
+function stopAccessProbe(){
+  const probe=accessProbe;
+  accessProbe=null;
+  probe?.controller.abort();
+}
+function probeSavedAccess(){
+  if(localOnly()||!ready()||access.remember!==true||navigator.onLine===false||accessProbe||lastHealth)return;
+  const configuration=access;
+  const controller=new AbortController();
+  const probe={configuration,controller,pending:checkCloudHealth(configuration,controller.signal)};
+  accessProbe=probe;
+  connectedStatus();
+  renderEngineSettings();
+  void observeAccessProbe(probe);
+}
+async function observeAccessProbe(probe){
+  try{
+    const health=await probe.pending;
+    if(accessProbe===probe)applyHealth(health);
+  }catch(error){
+    if(accessProbe===probe)showHealthError(error);
+  }finally{
+    if(accessProbe===probe){
+      accessProbe=null;
+      if(!generating()&&!loading)connectedStatus();
+      renderEngineSettings();
+    }
+  }
+}
 async function loadModel(){
   if(localOnly()||loading||generating())return false;
   loading=true;
@@ -440,7 +535,8 @@ async function loadModel(){
     persistSettings();
     const candidate=readAccess();
     setStatus('Verbindet …','busy');
-    const health=await cloudRequest(candidate,'/health',null,AbortSignal.timeout(20000));
+    if(accessProbe&&!sameAccess(accessProbe.configuration,candidate))stopAccessProbe();
+    const health=await checkCloudHealth(candidate);
     if(health?.ok!==true||health.calculator!==true)throw Error('Unerwartete Worker-Antwort. Prüfe die Worker-Bereitstellung.');
     storeAccess(candidate);
     applyHealth(health);
@@ -448,8 +544,7 @@ async function loadModel(){
     toast(safeWorkerVersion(health.version)?'Anbieterstatus aktualisiert.':'Worker verbunden. Aktualisiere ihn auf Version 3.2.');
     return true;
   }catch(error){
-    if(error.kind==='network'&&!error.data)connectionError='Worker nicht erreichbar';
-    $('engineInfo').textContent=error?.name==='TimeoutError'?'Zeitlimit für die Worker-Verbindungsprüfung erreicht.':error.message;
+    showHealthError(error);
     connectedStatus();
     return false;
   }finally{
@@ -574,12 +669,19 @@ function mergeResponseDetails(output,data){
     .map(x=>[JSON.stringify([x.expression,x.result]),x])).values()].slice(0,120);
   output.notes=[...new Set([...(output.notes||[]),...notes].filter(x=>typeof x==='string'))].slice(-20);
 }
+function showProviderWait(request,data){
+  if(generation!==request)return;
+  recordProviderData({providers:data.providers});
+  const provider=typeof data.provider==='string'?data.provider:'Anbieter';
+  const waitUntil=Number.isFinite(data.retryAt)?new Date(data.retryAt).toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit',second:'2-digit'}):'';
+  setStatus(provider+(waitUntil?' wartet bis '+waitUntil:' · Anbieter-Wartezeit'),'busy');
+}
 function saveCloudCheckpoint(request,data,body,configuration){
   if(generation!==request)return;
   mergeResponseDetails(request.output,data);
   recordProviderData(data);
   if(typeof data?.checkpoint==='string'&&data.checkpoint.length<=500_000){
-    const {checkpoint,allowPaidUsage,allowProviderFallback,...resumeBody}=body;
+    const {checkpoint,allowPaidUsage,allowProviderFallback,allowModelFallback,...resumeBody}=body;
     request.output.cloudRetry={url:configuration.url,checkpoint:data.checkpoint,body:resumeBody};
   }
   save();
@@ -619,8 +721,9 @@ async function generate(chat,existing=null,image=null){
       if(navigator.onLine===false)throw Object.assign(Error('Keine Internetverbindung zum Worker.'),{kind:'network'});
       if(!safeWorkerVersion(workerVersion)){
         setStatus('Prüft Worker …','busy');
-        const health=await cloudRequest(configuration,'/health',null,AbortSignal.any([controller.signal,AbortSignal.timeout(20000)]));
+        const health=await checkCloudHealth(configuration,controller.signal);
         if(generation!==request)return;
+        if(controller.signal.aborted)throw controller.signal.reason;
         applyHealth(health);
         if(!safeWorkerVersion(workerVersion))throw Error('Aktualisiere deinen Worker auf HotteAI 3.2, um den Kostenschutz zu aktivieren.');
       }
@@ -653,9 +756,14 @@ async function generate(chat,existing=null,image=null){
           review:last.deep===true&&state.settings.qualityCheck&&!continuing,
           temperature:state.settings.temp
         };
-        body={...prompt,allowPaidUsage:paidAllowed(),allowProviderFallback:state.settings.allowProviderFallback===true};
+        const allowProviderFallback=state.settings.allowProviderFallback===true;
+        body={...prompt,allowPaidUsage:paidAllowed(),allowProviderFallback,
+          allowModelFallback:state.settings.model==='auto'||allowProviderFallback};
         if(retry)body.checkpoint=retry.checkpoint;
-        data=await cloudRequest(configuration,'/chat',body,controller.signal,checkpoint=>saveCloudCheckpoint(request,checkpoint,body,configuration));
+        data=await cloudRequest(configuration,'/chat',body,controller.signal,{
+          onCheckpoint:checkpoint=>saveCloudCheckpoint(request,checkpoint,body,configuration),
+          onWaiting:waiting=>showProviderWait(request,waiting)
+        });
       }
       if(generation!==request)return;
       if(controller.signal.aborted)throw controller.signal.reason;
@@ -1296,12 +1404,21 @@ $('allowPaidUsage').onchange=event=>{
   save();
 };
 $('loadModel').onclick=loadModel;
+$('cloudToken').onkeydown=event=>{
+  if(event.key==='Enter'&&!event.isComposing){event.preventDefault();void loadModel()}
+};
+$('cloudUrl').oninput=()=>{
+  if(!access.token||$('cloudToken').value!==access.token)return;
+  try{if(selectedEndpoint()===access.url)return}catch{}
+  $('cloudToken').value='';
+};
 $('unloadModel').onclick=()=>{
   if(generating()||loading)return;
   storeAccess({url:'',token:'',remember:false});
   $('cloudUrl').value='';
   $('cloudToken').value='';
-  $('rememberAccess').checked=false;
+  $('rememberAccess').checked=true;
+  $('workerOverride').open=false;
   renderEngineSettings();
   connectedStatus();
   render();
@@ -1326,7 +1443,11 @@ $('prompt').onkeydown=event=>{
   if(event.key==='Enter'&&!event.shiftKey&&!event.isComposing&&matchMedia('(pointer:fine)').matches){event.preventDefault();send()}
 };
 for(const type of ['online','offline'])window.addEventListener(type,()=>{
-  if(type==='online')connectionError=null;
+  if(type==='online'&&connectionError==='Worker nicht erreichbar'){
+    connectionError=null;
+    connectionErrorDetail=null;
+    renderEngineSettings();
+  }
   if(!generating()&&!loading)connectedStatus();
 });
 $('attach').onclick=()=>{
@@ -1385,5 +1506,5 @@ $('imageInput').onchange=async e=>{
     }
   }
 };
-$('memoryOpen').onclick=()=>{renderMemory();$('memoryDialog').showModal();closeSide()};$('memoryAdd').onclick=()=>{let t=$('memoryInput').value.trim();if(t){state.memories.push({id:uid(),text:t.slice(0,1500)});$('memoryInput').value='';save();renderMemory()}};document.querySelectorAll('[data-close]').forEach(b=>b.onclick=()=>b.closest('dialog').close());$('backup').onclick=()=>download('HotteAI-Backup-'+new Date().toISOString().slice(0,10)+'.json',JSON.stringify(state,null,2));$('importBtn').onclick=()=>$('importFile').click();$('importFile').onchange=async e=>{if(generating())return;try{let f=e.target.files[0];if(!f)return;if(f.size>50*1024*1024)throw Error('Datei größer als 50 MB.');let d=JSON.parse(await f.text()),b=Array.isArray(d)?importChatGPT(d):validateBackup(d);if(!confirm(`${b.chats.length} Chats und ${b.memories.length} Gedächtniseinträge zusätzlich importieren?`))return;let before=structuredClone(state);state.chats.unshift(...b.chats);state.memories.push(...b.memories);if(!save()){state=before;throw Error('Browser-Speicher reicht nicht. Import nicht übernommen.')}render();toast('Import abgeschlossen.')}catch(err){toast(err.message)}finally{e.target.value=''}};$('clearAll').onclick=()=>{if(generating())return;if(confirm('Alle gespeicherten Chats und Gedächtniseinträge unwiderruflich löschen?')){state.chats=[];state.memories=[];state.active=null;resetAttachments();renderPending();save();render();toast('Chats und Gedächtnis gelöscht.')}};document.body.classList.toggle('light',state.settings.theme==='light');connectedStatus();renderToggles();render();if(localOnly())void refreshLocalStatus();if('serviceWorker' in navigator&&location.protocol!=='file:')navigator.serviceWorker.register('./sw.js').catch(()=>{});
+$('memoryOpen').onclick=()=>{renderMemory();$('memoryDialog').showModal();closeSide()};$('memoryAdd').onclick=()=>{let t=$('memoryInput').value.trim();if(t){state.memories.push({id:uid(),text:t.slice(0,1500)});$('memoryInput').value='';save();renderMemory()}};document.querySelectorAll('[data-close]').forEach(b=>b.onclick=()=>b.closest('dialog').close());$('backup').onclick=()=>download('HotteAI-Backup-'+new Date().toISOString().slice(0,10)+'.json',JSON.stringify(state,null,2));$('importBtn').onclick=()=>$('importFile').click();$('importFile').onchange=async e=>{if(generating())return;try{let f=e.target.files[0];if(!f)return;if(f.size>50*1024*1024)throw Error('Datei größer als 50 MB.');let d=JSON.parse(await f.text()),b=Array.isArray(d)?importChatGPT(d):validateBackup(d);if(!confirm(`${b.chats.length} Chats und ${b.memories.length} Gedächtniseinträge zusätzlich importieren?`))return;let before=structuredClone(state);state.chats.unshift(...b.chats);state.memories.push(...b.memories);if(!save()){state=before;throw Error('Browser-Speicher reicht nicht. Import nicht übernommen.')}render();toast('Import abgeschlossen.')}catch(err){toast(err.message)}finally{e.target.value=''}};$('clearAll').onclick=()=>{if(generating())return;if(confirm('Alle gespeicherten Chats und Gedächtniseinträge unwiderruflich löschen?')){state.chats=[];state.memories=[];state.active=null;resetAttachments();renderPending();save();render();toast('Chats und Gedächtnis gelöscht.')}};document.body.classList.toggle('light',state.settings.theme==='light');connectedStatus();renderToggles();render();if(localOnly())void refreshLocalStatus();else probeSavedAccess();if('serviceWorker' in navigator&&location.protocol!=='file:')navigator.serviceWorker.register('./sw.js').catch(()=>{});
 </script></body></html>

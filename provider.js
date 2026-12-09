@@ -42,7 +42,13 @@ export function getFallbacks(env) {
 
 export function getBackends(env, body, fallbacks = getFallbacks(env)) {
   const cost = cloudCost(env, 'GROQ');
-  const groqModels = [body.model, ...String(env.GROQ_FALLBACK_MODELS || '').split(',').map(model => model.trim())];
+  const configuredModels = String(env.GROQ_FALLBACK_MODELS || '').trim();
+  let groqFallbacks = [];
+  if (cost === 'free') {
+    if (configuredModels) groqFallbacks = configuredModels.split(',').map(model => model.trim());
+    else if (body.allowModelFallback === true) groqFallbacks = [...MODELS];
+  }
+  const groqModels = [body.model, ...groqFallbacks];
   const [first, ...replacements] = env.GROQ_API_KEY && allowedCost(cost, body)
     ? [...new Set(groqModels)].filter(model => MODELS.has(model)).map(model => ({...GROQ, key: env.GROQ_API_KEY, model, cost}))
     : [];
@@ -126,12 +132,60 @@ function responseStatus(backend, response, now) {
   const singleReset = response.status === 429 && buckets.length === 1 && buckets[0].remaining == null ? buckets[0].resetAt : undefined;
   const retryAt = Math.max(parseRetryAfter(response.headers.get('retry-after'), now) || 0,
     retryMs === undefined ? 0 : now + retryMs, singleReset || 0, ...knownReset);
+  const exhausted = exhaustedResources(quota);
   return {
     provider: backend.name, ...(backend.model && {model: backend.model}),
     state: 'ready', httpStatus: response.status, checkedAt: now,
-    ...(quota && {quota}), ...(retryAt && {retryAt}),
+    ...(quota && {quota}), ...(retryAt && {retryAt,retryScope:quotaScope(backend,response)}),
+    ...(exhausted.size===1 && {limitResource:[...exhausted][0]}),
     message: backend.name + ' erreichbar.'
   };
+}
+
+function quotaScope(backend, response) {
+  return backend.model && response.headers.get('x-ratelimit-scope')?.toLowerCase() === 'model'
+    ? 'model' : 'credential';
+}
+
+function exhaustedResources(quota) {
+  return new Set(Object.entries(quota || {}).filter(([, bucket]) => bucket.remaining === 0)
+    .map(([name]) => name.startsWith('tokens') ? 'tokens' : 'requests'));
+}
+
+function groqLimit(data, quota, providedWait, completionTokenBudget, exhausted) {
+  const message = typeof data?.error?.message === 'string' ? data.error.message.slice(0, 1000) : '';
+  const stated = message.match(/\b(tokens|requests) per (minute|day)\b/i);
+  if (stated) {
+    const resource = stated[1].toLowerCase();
+    const window = stated[2].toLowerCase();
+    // Groq's unsuffixed token headers refer to TPM and its request headers to RPD.
+    const resetAt = resource === 'tokens'
+      ? (window === 'day' ? quota?.tokensDay?.resetAt : quota?.tokens?.resetAt ?? quota?.tokensMinute?.resetAt)
+      : (window === 'minute' ? quota?.requestsMinute?.resetAt : quota?.requests?.resetAt ?? quota?.requestsDay?.resetAt);
+    return {resource, resetAt};
+  }
+  // An unqualified Retry-After can cover a different limit (for example RPM).
+  // Only infer a missing wait from an insufficient token budget with no known request exhaustion.
+  const tokens = quota?.tokens || quota?.tokensMinute;
+  if (!providedWait && tokens?.remaining > 0 && tokens.remaining < completionTokenBudget
+    && tokens.resetAt && !exhausted.has('requests')) {
+    return {resource:'tokens', resetAt:tokens.resetAt};
+  }
+  return {};
+}
+
+function rateLimitStatus(backend, response, status, data, now, completionTokenBudget) {
+  const bodyWait = bodyRetryAt(backend,data,now);
+  const limits = exhaustedResources(status.quota);
+  const groq = backend.name === GROQ.name
+    ? groqLimit(data,status.quota,Math.max(bodyWait,status.retryAt || 0),completionTokenBudget,limits) : {};
+  if (groq.resource) limits.add(groq.resource);
+  status.limitResource = limits.size === 1 ? [...limits][0] : 'unknown';
+  const retryAt = Math.max(status.retryAt || 0, bodyWait, groq.resetAt || 0);
+  if (retryAt) {
+    status.retryAt = retryAt;
+    status.retryScope = quotaScope(backend,response);
+  }
 }
 
 function bodyRetryAt(backend, data, now) {
@@ -198,7 +252,9 @@ function httpError(backend, status, data) {
     message = backend.name + ': Kontextgröße überschritten (HTTP ' + httpStatus + ').';
   } else if (httpStatus >= 500) state = 'provider_error';
   return providerError(httpStatus, message, {
-    kind: 'http', providerStatus: publicStatus(backend, 'http', message, status, {state})
+    kind: 'http', providerStatus: publicStatus(backend, 'http', message, status, {
+      state, ...(state === 'quota_exhausted' && {retryScope:'credential'})
+    })
   });
 }
 
@@ -248,7 +304,7 @@ function recordCooldown(key, backend, status, response, now) {
   const hardQuota = status.state === 'quota_exhausted';
   const advertised = status.retryAt > now ? status.retryAt : hardQuota ? now + 60000 : 0;
   if (!advertised) return;
-  const modelScoped = !hardQuota && backend.model && response.headers.get('x-ratelimit-scope')?.toLowerCase() === 'model';
+  const modelScoped = !hardQuota && quotaScope(backend,response) === 'model';
   const scope = modelScoped ? key + ':' + backend.model : key;
   const existing = cooldowns.get(scope);
   if (existing?.until > now && !hardQuota && (existing.until > advertised
@@ -281,7 +337,7 @@ export async function providerCooldown(backend, now = Date.now()) {
   return checkCooldown(await cooldownKey(backend), backend, now);
 }
 
-export async function providerJson(backend, url, options, {recordSuccessfulQuota = true} = {}) {
+export async function providerJson(backend, url, options, {recordSuccessfulQuota = true, completionTokenBudget} = {}) {
   if (options.signal?.aborted) throw transportError(backend, options.signal);
   const credential = backend.key?.trim();
   if (backend.key && (!/^[\x21-\x7e]+$/.test(credential) || /['"]/.test(credential))) {
@@ -308,10 +364,7 @@ export async function providerJson(backend, url, options, {recordSuccessfulQuota
     if ([400, 402, 403, 404, 413, 429].includes(response.status)) {
       try { data = await response.json(); } catch { /* The real HTTP status and headers still apply. */ }
     } else void response.body?.cancel().catch(() => {});
-    if (response.status === 429) {
-      const retryAt = bodyRetryAt(backend, data, now);
-      if (retryAt > (status.retryAt || 0)) status.retryAt = retryAt;
-    }
+    if (response.status === 429) rateLimitStatus(backend,response,status,data,now,completionTokenBudget);
     const error = httpError(backend, status, data);
     // Publish Retry-After across subrequests only when the restriction can apply beyond this request.
     if (transientStatuses.has(response.status) || error.providerStatus.state === 'quota_exhausted') {
@@ -331,7 +384,7 @@ export async function providerJson(backend, url, options, {recordSuccessfulQuota
 export async function chatCompletion(backend, payload, signal) {
   const {data: result, status} = await providerJson(backend, backend.base + '/chat/completions', {
     method: 'POST', headers: requestHeaders(backend.key), body: JSON.stringify(payload), signal
-  });
+  },{completionTokenBudget:payload.max_completion_tokens || payload.max_tokens});
   const choice = result?.choices?.[0];
   if (choice?.finish_reason === 'content_filter' || choice?.message?.refusal) {
     const message = backend.name + ' hat diese Anfrage zurückgewiesen.';
