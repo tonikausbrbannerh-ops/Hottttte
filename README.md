@@ -1,4 +1,4 @@
-# HotteAI 3.2.6
+# HotteAI 4.0.1 · Self-Development Edition
 
 HotteAI ist eine deutschsprachige Web-App für GitHub Pages. Chats, Projekte, Einstellungen und Gedächtnis liegen im Browser. Der Cloud-Modus nutzt einen geschützten Cloudflare Worker. Im Gerätemodus läuft die Text-KI direkt im Browser.
 
@@ -18,15 +18,69 @@ Auf einem neuen Gerät öffnest du **Einstellungen & Modelle**, gibst einmalig d
 
 ## Bestehende Installation aktualisieren
 
-1. Aktualisiere den bestehenden GitHub-Pages-Pfad mit den App-Dateien in diesem Projekt. Der Service Worker lädt das neue Paket beim nächsten Online-Besuch. Öffne die App anschließend erneut, falls noch die vorherige Version angezeigt wird. Im Kopfbereich sollte **HotteAI 3.2.6** stehen.
-2. Lass den mit GitHub verbundenen Cloudflare Worker aus demselben Commit bauen. Für eine manuelle Veröffentlichung enthält `wrangler.json` den bestehenden Worker-Namen `hotteai-05d1`. `wrangler deploy` bündelt seine JavaScript-Module. `keep_vars` erhält die vorhandenen Dashboard-Variablen. `APP_TOKEN`, Anbieter-Secrets und den bisherigen erlaubten Ursprung weiterverwenden.
-3. Der Verbindungstest unter **Einstellungen & Modelle** zeigt die aktive Worker-Version. Für 3.2.6 sollte dort **Server 3.2.6** stehen.
+1. Veröffentliche den Inhalt von `dist/pages/` am bestehenden GitHub-Pages-Pfad. Bei der Veröffentlichung direkt aus dem Repository liegen die App-Dateien im Stammverzeichnis. Der Service Worker lädt die neue Version beim nächsten Online-Besuch. Öffne die App anschließend erneut, falls noch die vorherige Version angezeigt wird. Im Kopfbereich sollte **HotteAI 4.0.1** stehen.
+2. Lass den mit GitHub verbundenen Cloudflare Worker aus demselben freigegebenen Commit bauen. Für eine manuelle Veröffentlichung bündelt `npx wrangler deploy --config wrangler.json` die Module für `hotteai-05d1`. `keep_vars` erhält die vorhandenen Dashboard-Variablen. Verwende `APP_TOKEN`, Anbieter-Secrets und den bisherigen erlaubten Ursprung weiter.
+3. Der Verbindungstest unter **Einstellungen & Modelle** zeigt **Server 4.0.1** an, sobald die neue Chat-Version aktiv ist. Der Programmierbereich wird separat eingerichtet.
 
 Chat-Backups enthalten Chats und Gedächtnis. Die Anbieter-Schlüssel bleiben im Worker. Der private Zugangscode wird separat vom Chat-Backup gespeichert. Backups gehören in einen privaten Speicher.
+
+## Release installieren und bauen
+
+Das ZIP enthält den Quellcode, die Tests, die gesperrte npm-Abhängigkeitsliste, den fertigen Pages-Ordner und die gebündelten Worker-Module. Für eine statische Installation kannst du `dist/pages/` direkt über HTTPS oder zum lokalen Test unter `localhost` bereitstellen. Auf dem Zielsystem werden Node.js ab 22.12, npm und Python ab 3.10 für Builds und Tests benötigt. `npm ci` bezieht die exakten Plattformpakete aus der npm-Registry. Cloudflare und GitHub benötigen eigene Konten und Zugangsdaten. Das optionale Gerätemodell wird wie bisher separat installiert.
+
+```sh
+npm ci
+npm test
+npm run release
+```
+
+`npm run build` legt die gebündelten Worker unter `dist/worker/` ab und führt ausschließlich Wrangler-Probeläufe aus. `npm run release` erzeugt `dist/HotteAI-4.0.1.zip`. Für die lokale Vorschau startet `npm start` den Pages-Ordner auf Port 3000. `npm run dev:chat` startet den Chat-Worker auf Port 8787 und `npm run dev` den Entwicklungs-Worker auf Port 8788.
+
+## Programmierbereich einrichten
+
+Der Entwicklungs-Worker verwendet seine eigene Konfiguration `wrangler.dev.json` und sein eigenes Durable Object `DEV_JOBS`. Die Chat-Seite übergibt Chatverläufe, Gedächtnis und Chat-Zugangscode weiterhin nur an die jeweiligen Chat-Funktionen. Entwicklungsaufträge und ausgewählte Repository-Dateien werden an die freigegebenen Coding-Anbieter gesendet. Prüfe deren Bedingungen bevor du private Quellen einbindest. Beim kostenlosen Gemini-Tarif kann Google Anfragen zur Produktverbesserung verwenden. [Gemini API – Preise](https://ai.google.dev/gemini-api/docs/pricing)
+
+1. Richte GitHub Actions im Zielrepository ein. Der Workflow `.github/workflows/hotteai-dev-tests.yml` muss zuerst auf dem geschützten Basisbranch und auf dem Standardbranch vorliegen. Verwende GitHub-gehostete Linux-Runner. Bestätige das kostenlose Actions-Kontingent und deaktiviere Ausgaben darüber hinaus, bevor du `DEV_ACTIONS_FREE_ONLY=true` setzt.
+2. Schütze den Basisbranch `main` mit verpflichtender Pull-Request-Prüfung, aktuellem Branch und dem erforderlichen Status `hotteai/isolated-tests`. Wende die Regeln auf Administratoren und den Entwicklungszugang an. Erlaube automatische Pages- und Worker-Deployments ausschließlich aus freigegebenen Commits des Produktionsbranches. Deaktiviere Vorschau-Deployments der Entwicklungsbranches sowie andere Automatiken, die auf diesen Branches Code mit produktiven Secrets ausführen würden.
+3. Erstelle ein fein abgestuftes GitHub-Token ausschließlich für das HotteAI-Repository. Es benötigt **Contents**, **Pull requests**, **Actions** und **Commit statuses** mit Lese- und Schreibzugriff. Lass Workflow- und Admin-Schreibrechte deaktiviert. Hinterlege das Token ausschließlich als Secret `DEV_GITHUB_TOKEN` des Entwicklungs-Workers. `DEV_ACCESS_TOKEN` ist ein unabhängiger langer zufälliger Zugangscode für den Programmierbereich.
+4. Trage die erlaubte Adresse der App als Origin ohne Pfad in `DEV_FRONTEND_ORIGIN` ein. Die vorhandene GitHub-Pages-Origin ist `https://tonikausbrbannerh-ops.github.io`. Für ein eigenes Repository und einen anderen geschützten Branch konfiguriere `DEV_GITHUB_REPO` als `eigentümer/repository` und `DEV_BASE_BRANCH` als Branchname. Für lokale Tests nutze eine getrennte Konfiguration mit `http://localhost:3000` und einem Testrepository.
+5. Richte mindestens einen freigegebenen Coding-Anbieter ein. Veröffentliche den Entwicklungs-Worker. Öffne **Programmieren**, trage die Adresse unter **Entwicklungs-Worker** und das separate Kennwort unter **Entwicklungs-Zugangscode** ein und wähle **Verbinden**. Die App merkt sich die Adresse. Der Code bleibt bis zum Neuladen oder Trennen im Arbeitsspeicher der Seite.
+
+Melde dich für diese einmalige Einrichtung mit `npx wrangler login` an. Freigaben und andere öffentliche Variablen kannst du unter `vars` in `wrangler.dev.json` oder in den Cloudflare-Einstellungen des Entwicklungs-Workers setzen. Ein neuer Entwicklungs-Worker kann nach `npm run deploy:dev` seine Secrets erhalten. Ohne die Secrets und Freigaben bleiben Entwicklung und Tests gesperrt.
+
+```sh
+npm run deploy:dev
+npx wrangler secret put DEV_GITHUB_TOKEN --config wrangler.dev.json
+npx wrangler secret put DEV_ACCESS_TOKEN --config wrangler.dev.json
+npx wrangler secret put GROQ_API_KEY --config wrangler.dev.json
+```
+
+### Coding-Modelle und kostenlose Kontingente
+
+`DEV_CODING_PROVIDERS` legt die Reihenfolge fest. Standard ist `groq`. Beispielsweise erlaubt `groq,gemini,cerebras` mit `DEV_ENABLE_PROVIDER_FALLBACK=true` die Ausweichrouten in dieser Reihenfolge. Berechtige jeden Anbieter erst mit `*_FREE_ONLY=true`, wenn sein Schlüssel nur für ein kostenloses Konto oder Projekt ohne automatische Abrechnung gilt. Die Verfügbarkeit der Modelle hängt vom Tarif und vom Anbieter ab.
+
+| Anbieter | Worker-Secret und Freigabe | Modell und optionale Überschreibung |
+| --- | --- | --- |
+| Groq | `GROQ_API_KEY`, `GROQ_FREE_ONLY=true` | `openai/gpt-oss-120b`, `DEV_GROQ_CODING_MODEL` |
+| Gemini | `GEMINI_API_KEY`, `GEMINI_FREE_ONLY=true` | `gemini-3.6-flash`, `DEV_GEMINI_CODING_MODEL` |
+| Cerebras | `CEREBRAS_API_KEY`, `CEREBRAS_FREE_ONLY=true` | `gpt-oss-120b`, `DEV_CEREBRAS_CODING_MODEL` |
+
+Gemini hat mehr Platz für größere Aufgaben. Sind Gemini und Groq freigegeben, bietet sich `DEV_CODING_PROVIDERS=gemini,groq` an. Das kostenlose Cerebras-Testguthaben läuft nach 30 Tagen ab. [Cerebras – Kontingente](https://inference-docs.cerebras.ai/support/rate-limits)
+
+### Entwickeln, prüfen und veröffentlichen
+
+1. Erstelle einen Auftrag im Programmierbereich. HotteAI fixiert den Stand des Basisbranches, liest den Dateibaum und plant die Änderungen. Zwischenstände liegen im Durable Object. Nach dem Wiederöffnen kannst du dieselben Aufträge laden und bei Bedarf fortsetzen.
+2. Prüfe den Diff und die Testkonsole. HotteAI schreibt Kandidaten in separate Entwicklungsbranches und sichert den Ausgangscommit per Git-Ref. Jeder Kandidat wird anhand seiner Commit-ID in GitHub Actions getestet. Der Workflow führt die Tests aus einem geschützten Stand in einem Container ohne Netzwerkzugriff und ohne Zugangsdaten aus. Fehlschläge und ausgeschöpfte Kontingente erscheinen im Auftrag.
+3. Für einen erfolgreich geprüften Stand kannst du den ZIP-Export laden. Über die Freigabe lässt du den Pull Request erstellen. Prüfe die Änderungen anschließend in GitHub und merge von Hand. Wenn sich der geschützte Basisbranch inzwischen geändert hat, muss der kombinierte Stand erneut getestet werden. Beginne dazu einen neuen Auftrag vom aktuellen Basisstand und übernimm den geprüften Diff. Führe für aktualisierte Berechtigungen oder Durable-Object-Migrationen die Einrichtung vor dem Produktivstart aus.
+4. In der Auftragshistorie kannst du einen früheren getesteten Kandidaten wiederherstellen und erneut testen lassen. Ist eine veröffentlichte Version fehlerhaft, erstelle aus dem Produktionsbranch einen Revert-Pull-Request für den betroffenen Merge und prüfe ihn vor der Veröffentlichung. Für eine kurzfristige Wiederherstellung kann ein Administrator den vorher freigegebenen Pages-Stand und die passenden Worker-Deployments auswählen. Berücksichtige bei zustandsbezogenen Änderungen bereits ausgeführte Datenmigrationen.
+
+Ein Administrator prüft Änderungen am Entwicklungs-Worker, an der Worker-Konfiguration und an der Test-Infrastruktur in einem eigenen Pull Request. Diese Dateien sind im Programmierbereich schreibgeschützt. Richte für solche Pull Requests eine administrativ kontrollierte Prüfung ein, die den erforderlichen Status für den exakt geprüften Commit setzt. Der vorhandene Workflow lässt sich dafür auch manuell aus einem Backup-Tag des vertrauenswürdigen Basisstands aufrufen. Er erwartet den `hotteai-dev/`-Branch, die vollständige Kandidaten-SHA und eine eindeutige Test-ID aus 16 bis 64 Kleinbuchstaben `a` bis `f`, Ziffern oder Bindestrichen.
 
 ## Vorlesen mit Hotte
 
 Unter **Einstellungen & Modelle → Vorlesen** ist Hotte voreingestellt. Er liest berlinisch-märkisch, etwas ruhiger und mit niedrigerer Tonhöhe. **Hörprobe abspielen** hilft bei der Auswahl der deutschen Systemstimme. Die Einstellung **Standard** liest hochdeutsch vor. Klangfarbe und Stimmauswahl hängen von den verfügbaren Stimmen des Geräts ab. Im Gerätemodus verwendet HotteAI ausschließlich als lokal verfügbare deutsche Stimmen.
+
+Der Textchat erhält ab Version 4.0.1 die Informationen zur Vorlesefunktion, damit er den richtigen Menüpfad und die verfügbaren Einstellungen erklären kann.
 
 Menüs, Dialoge und neue Nachrichten haben kurze Übergänge. HotteAI berücksichtigt die Systemeinstellung **Bewegung reduzieren**.
 
@@ -67,11 +121,15 @@ Die optionale Web-Recherche nutzt standardmäßig Wikipedia. Wenn die eigens fre
 
 ## Automatisierte Tests
 
-Führe die Worker- und Browser-Tests aus einem Projektordner mit dem Unterordner `tests/` aus. Sie simulieren Anbieter und verwenden keine echten Zugangsschlüssel.
+Führe die Worker- und Browser-Tests aus dem Projektordner aus. Die Tests laufen in Node.js und Chromium. Die Testdaten für externe Anbieter werden lokal vorbereitet und brauchen keine API-Schlüssel.
 
 ```sh
-node --test --test-isolation=none tests/*.test.mjs
-python3 tests/browser.py
+npm test
+python3 -m venv .venv
+. .venv/bin/activate
+python3 -m pip install -r tests/requirements.txt
+python3 -m playwright install chromium
+npm run test:browser
 ```
 
-Der Browser-Test benötigt Python mit Playwright und Chromium. Für eine lokale Vorschau der Oberfläche genügt `python3 -m http.server 3000`.
+Die Browser-Tests verwenden auch ein bereits installiertes Chromium aus dem Programmpfad oder aus `HOTTEAI_TEST_CHROMIUM`. Eine fehlende Chromium-Systembibliothek kann mit der jeweiligen Betriebssystem-Paketverwaltung installiert werden.

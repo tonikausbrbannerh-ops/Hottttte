@@ -1,10 +1,10 @@
 const scope = self.registration.scope;
 const cachePrefix = `hotteai-shell:${scope}:`;
-const cacheName = `${cachePrefix}3.2.6`;
+const cacheName = `${cachePrefix}4.0.1`;
 const shell = [
   './', './index.html', './manifest.webmanifest', './icon.png',
   './math.js', './local-model.js', './local-model-worker.js',
-  './hotteai.css', './hotteai-hero.webp', './speech.js'
+  './hotteai.css', './hotteai-hero.webp', './speech.js', './dev-ui.js', './dev-ui.css'
 ]
   .map(path => new URL(path, scope).href);
 

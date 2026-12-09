@@ -1,0 +1,11 @@
+{
+  "name": "hotteai-development",
+  "main": "dev-worker.js",
+  "compatibility_date": "2026-12-09",
+  "workers_dev": true,
+  "keep_vars": true,
+  "durable_objects": {
+    "bindings": [{"name": "DEV_JOBS", "class_name": "DevelopmentJobs"}]
+  },
+  "migrations": [{"tag": "v1", "new_sqlite_classes": ["DevelopmentJobs"]}]
+}
