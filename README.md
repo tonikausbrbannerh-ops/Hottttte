@@ -1,6 +1,8 @@
-# HotteAI 3.2.2
+# HotteAI 3.2.3
 
 HotteAI ist eine deutschsprachige Web-App für GitHub Pages. Chats, Projekte, Einstellungen und Gedächtnis liegen im Browser. Der Cloud-Modus nutzt einen geschützten Cloudflare Worker. Im Gerätemodus läuft die Text-KI direkt im Browser.
+
+In 3.2.3 prüft HotteAI vollständige mathematische Gleichungen. Wenn die Rechenprüfung einen Entwurf verwirft, ersetzt der Prüfhinweis den Entwurf und die Werkzeugergebnisse bleiben im Protokoll. Unterbrochene Tabellenzeilen lassen sich fortsetzen.
 
 ## HotteAI öffnen
 
@@ -12,9 +14,9 @@ Auf einem neuen Gerät öffnest du **Einstellungen & Modelle**, gibst einmalig d
 
 ## Bestehende Installation aktualisieren
 
-1. Aktualisiere den bestehenden GitHub-Pages-Pfad mit den App-Dateien in diesem Projekt. Der Service Worker lädt das neue Paket beim nächsten Online-Besuch. Öffne die App anschließend erneut, falls noch die vorherige Version angezeigt wird.
+1. Aktualisiere den bestehenden GitHub-Pages-Pfad mit den App-Dateien in diesem Projekt. Der Service Worker lädt das neue Paket beim nächsten Online-Besuch. Öffne die App anschließend erneut, falls noch die vorherige Version angezeigt wird. Im Kopfbereich sollte **HotteAI 3.2.3** stehen.
 2. Lass den mit GitHub verbundenen Cloudflare Worker aus demselben Commit bauen. Für eine manuelle Veröffentlichung enthält `wrangler.json` den bestehenden Worker-Namen `hotteai-05d1`. `wrangler deploy` bündelt seine JavaScript-Module. `keep_vars` erhält die vorhandenen Dashboard-Variablen. `APP_TOKEN`, Anbieter-Secrets und den bisherigen erlaubten Ursprung weiterverwenden.
-3. Der Verbindungstest unter **Einstellungen & Modelle** zeigt die aktive Worker-Version. Für 3.2.2 sollte dort **Server 3.2.2** stehen.
+3. Der Verbindungstest unter **Einstellungen & Modelle** zeigt die aktive Worker-Version. Für 3.2.3 sollte dort **Server 3.2.3** stehen.
 
 Chat-Backups enthalten Chats und Gedächtnis. Die Anbieter-Schlüssel bleiben im Worker. Der private Zugangscode wird separat vom Chat-Backup gespeichert. Backups gehören in einen privaten Speicher.
 
@@ -55,7 +57,7 @@ Die optionale Web-Recherche nutzt standardmäßig Wikipedia. Wenn die eigens fre
 
 ## Automatisierte Tests
 
-Führe die Worker- und Browser-Tests aus dem Projektordner aus. Sie simulieren Anbieter und verwenden keine echten Zugangsschlüssel.
+Führe die Worker- und Browser-Tests aus einem Projektordner mit dem Unterordner `tests/` aus. Sie simulieren Anbieter und verwenden keine echten Zugangsschlüssel.
 
 ```sh
 node --test --test-isolation=none tests/*.test.mjs
