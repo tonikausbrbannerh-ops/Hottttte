@@ -1,7 +1,10 @@
 const scope = self.registration.scope;
 const cachePrefix = `hotteai-shell:${scope}:`;
-const cacheName = `${cachePrefix}3.1.5`;
-const shell = ['./', './index.html', './manifest.webmanifest', './icon.png']
+const cacheName = `${cachePrefix}3.2.0`;
+const shell = [
+  './', './index.html', './manifest.webmanifest', './icon.png',
+  './math.js', './local-model.js', './local-model-worker.js'
+]
   .map(path => new URL(path, scope).href);
 
 self.addEventListener('install', event => {
@@ -28,14 +31,8 @@ self.addEventListener('fetch', event => {
   if (request.method !== 'GET' || !shell.includes(url.href)) return;
 
   event.respondWith((async () => {
-    let response;
-    try {
-      response = await fetch(request, {cache: 'no-cache'});
-      if (response.status < 500) return response;
-    } catch {
-      // The installed app shell can still open without a network connection.
-    }
     const cache = await caches.open(cacheName);
-    return await cache.match(url.href) || response || Response.error();
+    // Keep HTML and its modules on the installed release until the next shell is ready.
+    return await cache.match(url.href) || fetch(request);
   })());
 });
