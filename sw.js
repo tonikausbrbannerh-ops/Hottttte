@@ -1,4 +1,41 @@
-const CACHE='hotteai-shell-v3';
-self.addEventListener('install',e=>e.waitUntil(caches.open(CACHE).then(c=>c.addAll(['./','./index.html','./manifest.webmanifest','./icon.png'])).then(()=>self.skipWaiting())));
-self.addEventListener('activate',e=>e.waitUntil((async()=>{for(const name of await caches.keys())if(name.startsWith('hotteai-shell-')&&name!==CACHE)await caches.delete(name);await self.clients.claim()})()));
-self.addEventListener('fetch',e=>{const u=new URL(e.request.url);if(e.request.method!=='GET'||u.origin!==self.location.origin||!u.pathname.startsWith(new URL(self.registration.scope).pathname))return;e.respondWith(fetch(e.request,{cache:'no-cache'}).catch(()=>caches.open(CACHE).then(async c=>await c.match(e.request)||(e.request.mode==='navigate'?await c.match('./index.html'):Response.error()))))});
+const scope = self.registration.scope;
+const cachePrefix = `hotteai-shell:${scope}:`;
+const cacheName = `${cachePrefix}3.1.4`;
+const shell = ['./', './index.html', './manifest.webmanifest', './icon.png']
+  .map(path => new URL(path, scope).href);
+
+self.addEventListener('install', event => {
+  event.waitUntil((async () => {
+    const cache = await caches.open(cacheName);
+    await cache.addAll(shell.map(url => new Request(url, {cache: 'reload'})));
+    await self.skipWaiting();
+  })());
+});
+
+self.addEventListener('activate', event => {
+  event.waitUntil((async () => {
+    for (const name of await caches.keys()) {
+      if (name.startsWith(cachePrefix) && name !== cacheName) await caches.delete(name);
+    }
+    await self.clients.claim();
+  })());
+});
+
+self.addEventListener('fetch', event => {
+  const request = event.request;
+  const url = new URL(request.url);
+  url.search = '';
+  if (request.method !== 'GET' || !shell.includes(url.href)) return;
+
+  event.respondWith((async () => {
+    let response;
+    try {
+      response = await fetch(request, {cache: 'no-cache'});
+      if (response.status < 500) return response;
+    } catch {
+      // The installed app shell can still open without a network connection.
+    }
+    const cache = await caches.open(cacheName);
+    return await cache.match(url.href) || response || Response.error();
+  })());
+});
