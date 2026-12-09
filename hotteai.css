@@ -16,6 +16,9 @@
   --radius: 16px;
   --content: 880px;
   --shadow: 0 16px 42px #05080c66;
+  --motion-curve: cubic-bezier(.22, 1, .36, 1);
+  --motion-short: 180ms;
+  --motion-enter: 290ms;
   font-family: system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
 }
 
@@ -56,10 +59,12 @@ button {
   min-height: 38px;
   border-radius: 10px;
   cursor: pointer;
-  transition: background-color .16s, border-color .16s, color .16s, box-shadow .16s;
+  transition: background-color var(--motion-short), border-color var(--motion-short), color var(--motion-short),
+    box-shadow var(--motion-short), translate var(--motion-short) var(--motion-curve), scale var(--motion-short) var(--motion-curve);
 }
 button:hover { background: var(--raised); border-color: var(--muted); }
 button:disabled { opacity: .48; cursor: not-allowed; }
+button:active:not(:disabled) { scale: .978; }
 button.primary {
   color: var(--on);
   background: var(--accent);
@@ -1058,4 +1063,95 @@ summary { cursor: pointer; }
   .header-meta .status #status { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .tools { display: grid; grid-template-columns: minmax(0, 1fr) max-content; align-items: end; }
   .toolbar-right:has(#stop:not([hidden])) #send { display: none; }
+}
+
+/* Motion follows actual interface events and keeps chat rerenders steady. */
+@keyframes hotte-enter {
+  from { opacity: 0; translate: 0 7px; }
+  to { opacity: 1; translate: 0 0; }
+}
+@keyframes hotte-panel-enter {
+  from { opacity: 0; translate: 0 13px; }
+  to { opacity: 1; translate: 0 0; }
+}
+@keyframes hotte-speech-pulse {
+  0%, 100% { opacity: .55; scale: 1 .68; }
+  50% { opacity: 1; scale: 1 1; }
+}
+
+.message-enter, .welcome-enter, .chat-activity:not([hidden]) {
+  animation: hotte-enter var(--motion-enter) var(--motion-curve) both;
+}
+details[open] > :not(summary) {
+  animation: hotte-enter var(--motion-short) var(--motion-curve) both;
+}
+dialog[open] {
+  animation: hotte-panel-enter var(--motion-enter) var(--motion-curve) both;
+}
+#speechPreview.speech-playing { border-color: var(--accent); }
+#speechPlaybackStatus.speech-playing::before {
+  content: "";
+  display: inline-block;
+  inline-size: 15px;
+  block-size: 12px;
+  margin-inline-end: 8px;
+  vertical-align: -.1em;
+  color: var(--accent);
+  background: repeating-linear-gradient(90deg, currentColor 0 2px, transparent 2px 4px);
+  border-radius: 2px;
+  animation: hotte-speech-pulse 950ms ease-in-out infinite;
+}
+
+@supports (transition-behavior: allow-discrete) {
+  dialog {
+    opacity: 0;
+    translate: 0 11px;
+    transition: opacity var(--motion-short) ease,
+      translate var(--motion-enter) var(--motion-curve),
+      display var(--motion-enter) allow-discrete,
+      overlay var(--motion-enter) allow-discrete;
+  }
+  dialog[open] {
+    opacity: 1;
+    translate: 0 0;
+    animation: none;
+  }
+  dialog::backdrop {
+    opacity: 0;
+    transition: opacity var(--motion-enter) ease, display var(--motion-enter) allow-discrete,
+      overlay var(--motion-enter) allow-discrete;
+  }
+  dialog[open]::backdrop { opacity: 1; }
+  @starting-style {
+    dialog[open] { opacity: 0; translate: 0 13px; }
+    dialog[open]::backdrop { opacity: 0; }
+  }
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .suggestion-card:hover:not(:disabled) { translate: 0 -2px; }
+}
+@media (max-width: 760px) {
+  #sidebar { transition: translate var(--motion-enter) var(--motion-curve); }
+  #overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 3;
+    display: block;
+    background: #03070bb8;
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+    transition: opacity var(--motion-enter) ease, visibility var(--motion-enter) step-end;
+  }
+  #overlay.open {
+    opacity: 1;
+    visibility: visible;
+    pointer-events: auto;
+    transition: opacity var(--motion-enter) ease, visibility 0s step-start;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  button:active:not(:disabled) { scale: 1; }
+  .suggestion-card:hover:not(:disabled) { translate: 0 0; }
 }

@@ -171,6 +171,21 @@
         <label class="field">Kreativität <span id="tempValue"></span><input id="temp" type="range" min="0.1" max="1.2" step="0.1"></label>
         <label class="field">Darstellung<select id="theme"><option value="dark">Dunkel</option><option value="light">Hell</option></select></label>
       </section>
+      <section class="settings-section" aria-labelledby="speechSettingsTitle">
+        <h3 id="speechSettingsTitle">Vorlesen</h3>
+        <label class="field">Vorlesestil
+          <select id="speechStyle"><option value="hotte">Hotte</option><option value="standard">Standard</option></select>
+        </label>
+        <label class="field">Deutsche Stimme
+          <select id="speechVoice"><option value="">Automatisch · Deutsch</option></select>
+        </label>
+        <p id="speechUnavailable" class="muted" role="status" hidden></p>
+        <p id="speechPlaybackStatus" class="muted" role="status" hidden>Hörprobe läuft.</p>
+        <div class="row">
+          <button id="speechPreview" type="button">Hörprobe abspielen</button>
+          <button id="speechStop" type="button" disabled>Vorlesen stoppen</button>
+        </div>
+      </section>
       <section class="settings-section" aria-labelledby="storageSettingsTitle">
         <h3 id="storageSettingsTitle">Verlauf und Daten</h3>
         <label class="row checkbox-row"><input type="checkbox" id="autoMemory"> Relevante frühere Chats als Kontext verwenden</label>
@@ -255,8 +270,9 @@
 <script type="module">
 import {VERSION,directAnswer} from './math.js';
 import {localModelInfo, localModelStatus, installLocalModel, removeLocalModel, generateLocalReply} from './local-model.js';
+import {SPEECH_PROFILES,SPEECH_PREVIEW,germanVoices,selectSpeechVoice,speechText,speechSegments} from './speech.js';
 
-const $=id=>document.getElementById(id); const key='hotteai-v1'; const uid=()=>globalThis.crypto?.randomUUID?.()||Date.now().toString(36)+Math.random().toString(36).slice(2); const base={chats:[],memories:[],active:null,settings:{model:'auto',persona:'Antworte auf Deutsch, verständlich, direkt und praktisch. Gib Unsicherheit offen an.',temp:0.6,theme:'dark',autoMemory:true,autoContinue:true,qualityCheck:true,allowProviderFallback:false,allowPaidUsage:false,paidWorker:null,executionMode:'cloud'}}; let state;try{state=JSON.parse(localStorage.getItem(key))||structuredClone(base)}catch{state=structuredClone(base)} state.settings={...base.settings,...state.settings};let generation=null,loading=false,attachments=[],attachmentContext=0,documentReads=0,pendingImage=null,imagePreparing=false,research=false,deep=false,toastTimer,recognition=null;const MODELS=['auto','openai/gpt-oss-20b','openai/gpt-oss-120b'];if(!MODELS.includes(state.settings.model))state.settings.model='auto';const ACCESS='hotteai-cloud-access-v2';let access={url:'',token:'',remember:false};try{access={...access,...JSON.parse(localStorage.getItem(ACCESS)||'{}')}}catch{};const DEFAULT_WORKER='https://hotteai-05d1.tonikausbrbannerh.workers.dev';
+const $=id=>document.getElementById(id); const key='hotteai-v1'; const uid=()=>globalThis.crypto?.randomUUID?.()||Date.now().toString(36)+Math.random().toString(36).slice(2); const base={chats:[],memories:[],active:null,settings:{model:'auto',persona:'Antworte auf Deutsch, verständlich, direkt und praktisch. Gib Unsicherheit offen an.',temp:0.6,theme:'dark',autoMemory:true,autoContinue:true,qualityCheck:true,allowProviderFallback:false,allowPaidUsage:false,paidWorker:null,executionMode:'cloud',speechStyle:'hotte',speechVoice:''}}; let state;try{state=JSON.parse(localStorage.getItem(key))||structuredClone(base)}catch{state=structuredClone(base)} state.settings={...base.settings,...state.settings};state.settings.speechStyle=speechStyle(state.settings.speechStyle);if(typeof state.settings.speechVoice!=='string')state.settings.speechVoice='';let generation=null,loading=false,attachments=[],attachmentContext=0,documentReads=0,pendingImage=null,imagePreparing=false,research=false,deep=false,toastTimer,recognition=null;const MODELS=['auto','openai/gpt-oss-20b','openai/gpt-oss-120b'];if(!MODELS.includes(state.settings.model))state.settings.model='auto';const ACCESS='hotteai-cloud-access-v2';let access={url:'',token:'',remember:false};try{access={...access,...JSON.parse(localStorage.getItem(ACCESS)||'{}')}}catch{};const DEFAULT_WORKER='https://hotteai-05d1.tonikausbrbannerh.workers.dev';
 let lastHealth=null,lastProvider=null,workerVersion=null,connectionError=null,connectionErrorDetail=null;
 let accessProbe=null;
 const providerStatuses=new Map();
@@ -318,6 +334,7 @@ function save(){try{localStorage.setItem(key,JSON.stringify(state));return true}
   $('dot').className='dot '+kind;
 }function active(){return state.chats.find(c=>c.id===state.active)}
 function newChat(){
+  stopSpeech();
   cancelGenerationForNewChat();
   if(recognition){
     const previous=recognition;
@@ -397,6 +414,7 @@ function renderHistory(){
     const row=mk('div',null,'history-item'+(isActive?' active':''));
     const select=action('',()=>{
       if(generating())return;
+      if(chat.id!==state.active)stopSpeech();
       state.active=chat.id;
       resetAttachments();
       renderPending();
@@ -458,6 +476,7 @@ $('chatActionDelete').onclick=()=>{
   if(!chat||generating()||!confirm('Diesen Chat löschen?'))return;
   state.chats=state.chats.filter(item=>item.id!==chat.id);
   if(state.active===chat.id){
+    stopSpeech();
     state.active=state.chats[0]?.id||null;
     resetAttachments();
     renderPending();
@@ -530,7 +549,7 @@ function toolDetails(message){
   const notes=(message.notes||[]).map(note=>mk('p',note));
   return responseDetails('Werkzeuge & Qualitätsprüfung',...results,...notes);
 }
-function messageNode(m,index,c){let wrap=mk('article',null,'msg '+m.role);wrap.dataset.mid=m.id;if(m.role==='user'){wrap.append(mk('div',m.text,'bubble'));for(let f of m.files||[])wrap.append(mk('span','▤ '+f.name,'filetag'));if(m.imageName)wrap.append(mk('span','Bild: '+m.imageName,'filetag'));if(m.research)wrap.append(mk('span','Web-Recherche','muted'));if(m.deep)wrap.append(mk('span','Ausführlich','muted'))}else{wrap.append(mk('div','◉ HotteAI','message-head'));let body=mk('div',null,'answer');markdown(body,continuationDraft(m));wrap.append(body);if(m.sources?.length){const details=sourceDetails(m.sources);if(details)wrap.append(details)}if(m.calculations?.length||m.notes?.length)wrap.append(toolDetails(m));if(m.error)wrap.append(mk('div',m.error,'notice'))}let a=mk('div',null,'actions');a.append(action('Kopieren',()=>copy(m.text)));if(m.role==='assistant'){a.append(action('Vorlesen',()=>speak(m.text)),action('Merken',()=>{if(m.text.trim()){state.memories.push({id:uid(),text:m.text.slice(0,1500)});save();toast('Im Gedächtnis gespeichert')}}));a.append(action('Word',()=>exportWord(c.title,m.text)),action('Excel',()=>exportExcel(c.title,m.text)),action('PDF / Drucken',()=>printAnswer(c.title,m.text)));if(index===c.messages.length-1&&!c.messages[index-1]?.imageName){if(generation?.output!==m&&(m.incomplete||m.error?.includes('Antwortlimit')))a.append(action(m.text||m.cloudRetry?'Fortsetzen':'Erneut versuchen',()=>generate(c,m)));a.append(action('↻ Neu',()=>{if(generating()||!confirm('Letzte Antwort neu erstellen?'))return;c.messages.pop();save();generate(c)}))}}else if(!m.imageName)a.append(action('Bearbeiten',()=>{if(generating())return;let t=prompt('Nachricht bearbeiten (erstellt einen neuen Gesprächszweig ab hier):',m.text);if(t?.trim()){let branch={...c,id:uid(),title:c.title+' (Variante)',created:Date.now(),messages:structuredClone(c.messages.slice(0,index+1))};branch.messages[index].text=t.trim();state.chats.unshift(branch);state.active=branch.id;resetAttachments();renderPending();save();generate(branch)}}));wrap.append(a);return wrap}
+function messageNode(m,index,c){let wrap=mk('article',null,'msg '+m.role);wrap.dataset.mid=m.id;if(m.role==='user'){wrap.append(mk('div',m.text,'bubble'));for(let f of m.files||[])wrap.append(mk('span','▤ '+f.name,'filetag'));if(m.imageName)wrap.append(mk('span','Bild: '+m.imageName,'filetag'));if(m.research)wrap.append(mk('span','Web-Recherche','muted'));if(m.deep)wrap.append(mk('span','Ausführlich','muted'))}else{wrap.append(mk('div','◉ HotteAI','message-head'));let body=mk('div',null,'answer');markdown(body,continuationDraft(m));wrap.append(body);if(m.sources?.length){const details=sourceDetails(m.sources);if(details)wrap.append(details)}if(m.calculations?.length||m.notes?.length)wrap.append(toolDetails(m));if(m.error)wrap.append(mk('div',m.error,'notice'))}let a=mk('div',null,'actions');a.append(action('Kopieren',()=>copy(m.text)));if(m.role==='assistant'){a.append(speechAction(m),action('Merken',()=>{if(m.text.trim()){state.memories.push({id:uid(),text:m.text.slice(0,1500)});save();toast('Im Gedächtnis gespeichert')}}));a.append(action('Word',()=>exportWord(c.title,m.text)),action('Excel',()=>exportExcel(c.title,m.text)),action('PDF / Drucken',()=>printAnswer(c.title,m.text)));if(index===c.messages.length-1&&!c.messages[index-1]?.imageName){if(generation?.output!==m&&(m.incomplete||m.error?.includes('Antwortlimit')))a.append(action(m.text||m.cloudRetry?'Fortsetzen':'Erneut versuchen',()=>generate(c,m)));a.append(action('↻ Neu',()=>{if(generating()||!confirm('Letzte Antwort neu erstellen?'))return;c.messages.pop();save();generate(c)}))}}else if(!m.imageName)a.append(action('Bearbeiten',()=>{if(generating())return;let t=prompt('Nachricht bearbeiten (erstellt einen neuen Gesprächszweig ab hier):',m.text);if(t?.trim()){let branch={...c,id:uid(),title:c.title+' (Variante)',created:Date.now(),messages:structuredClone(c.messages.slice(0,index+1))};branch.messages[index].text=t.trim();state.chats.unshift(branch);state.active=branch.id;resetAttachments();renderPending();save();generate(branch)}}));wrap.append(a);return wrap}
 const suggestions=[
   ['spark','✦','Etwas verstehen','Eine Idee mit einem Beispiel erklärt.','Erkläre mir dieses Thema einfach und mit einem konkreten Beispiel: '],
   ['list','≡','Einen Plan erstellen','Ziele in überschaubare Schritte teilen.','Erstelle einen konkreten Plan mit nächsten Schritten für dieses Ziel: '],
@@ -568,21 +587,62 @@ function welcomeNode(){
   welcome.append(copy,art,cards);
   return welcome;
 }
-function render(){
+let renderedChatId;
+let renderedWelcome=false;
+let renderedMessageIds=new Set();
+const enteringMessageIds=new Set();
+let enteringWelcome=false;
+let entranceFrame=null;
+function keepEntrancesThroughFrame(){
+  if(entranceFrame!==null)return;
+  entranceFrame=requestAnimationFrame(()=>{
+    // Several response events can rebuild the view before the browser paints.
+    enteringMessageIds.clear();
+    enteringWelcome=false;
+    entranceFrame=null;
+  });
+}
+function render(sentMessageId=null){
   renderHistory();
   const chat=active();
+  const chatId=chat?.id??null;
+  const sameChat=renderedChatId===chatId;
   const root=$('messages');
+  const previousTop=root.scrollTop;
+  const nearBottom=root.scrollHeight-root.clientHeight-previousTop<=80;
+  if(!sameChat){
+    renderedMessageIds=new Set();
+    enteringMessageIds.clear();
+    enteringWelcome=false;
+  }
   root.replaceChildren();
   $('projectBtnText').textContent=chat?.project||'Projekt';
-  if(!chat?.messages.length)root.append(welcomeNode());
-  else chat.messages.forEach((message,index)=>{
-    const pending=generation?.output===message&&!message.text?.trim();
-    if(pending&&!message.sources?.length&&!message.calculations?.length&&!message.notes?.length)return;
-    const node=messageNode(message,index,chat);
-    if(pending)node.classList.add('pending-answer');
-    root.append(node);
-  });
-  root.scrollTop=chat?.messages.length?root.scrollHeight:0;
+  const empty=!chat?.messages.length;
+  if(empty){
+    const welcome=welcomeNode();
+    if(!sameChat||!renderedWelcome)enteringWelcome=true;
+    if(enteringWelcome)welcome.classList.add('welcome-enter');
+    root.append(welcome);
+  }else{
+    enteringWelcome=false;
+    chat.messages.forEach((message,index)=>{
+      const pending=generation?.output===message&&!message.text?.trim();
+      if(pending&&!message.sources?.length&&!message.calculations?.length&&!message.notes?.length)return;
+      const node=messageNode(message,index,chat);
+      if(pending)node.classList.add('pending-answer');
+      if(message.id===sentMessageId||(sameChat&&!renderedMessageIds.has(message.id))){
+        enteringMessageIds.add(message.id);
+      }
+      renderedMessageIds.add(message.id);
+      if(enteringMessageIds.has(message.id))node.classList.add('message-enter');
+      root.append(node);
+    });
+  }
+  renderedChatId=chatId;
+  renderedWelcome=empty;
+  if(enteringWelcome||enteringMessageIds.size)keepEntrancesThroughFrame();
+  const followLatest=sentMessageId!==null||!sameChat||nearBottom;
+  root.scrollTop=empty?0:followLatest?root.scrollHeight:previousTop;
   updateButtons();
 }
 function updateButtons(){
@@ -654,6 +714,10 @@ function openSettings(){
   $('workerOverride').open=false;
   $('cloudToken').value=access.token;
   $('rememberAccess').checked=ready()?access.remember:true;
+  $('speechStyle').value=state.settings.speechStyle;
+  speechVoicePreference=state.settings.speechVoice;
+  refreshSpeechSettings();
+  updateSpeechControls();
   renderEngineSettings();
   $('settings').showModal();
   closeSide();
@@ -668,6 +732,8 @@ function persistSettings(){
   state.settings.autoContinue=$('autoContinue').checked;
   state.settings.qualityCheck=$('qualityCheck').checked;
   state.settings.allowProviderFallback=$('allowProviderFallback').checked;
+  state.settings.speechStyle=speechStyle($('speechStyle').value);
+  state.settings.speechVoice=speechVoicePreference;
   document.body.classList.toggle('light',state.settings.theme==='light');
   save();
 }
@@ -687,7 +753,9 @@ function selectExecutionMode(){
     $('executionMode').value=localOnly()?'local':'cloud';
     return;
   }
+  stopSpeech();
   state.settings.executionMode=$('executionMode').value==='local'?'local':'cloud';
+  refreshSpeechSettings();
   if(localOnly()){
     stopAccessProbe();
     pendingImage=null;
@@ -698,7 +766,6 @@ function selectExecutionMode(){
       previous.abort();
       $('voice').classList.remove('on');
     }
-    window.speechSynthesis?.cancel();
     void refreshLocalStatus();
   }
   save();
@@ -1216,7 +1283,7 @@ function stopGeneration(){
   generation.controller.abort();
   setStatus('Stoppt …','busy');
 }
-async function generate(chat,existing=null,image=null){
+async function generate(chat,existing=null,image=null,sentMessageId=null){
   if(generating()||loading||modelInstall)return;
   const usingLocal=localOnly();
   if(!usingLocal&&!ready()){openSettings();toast('Bitte zuerst Cloud-Zugang einrichten.');return}
@@ -1235,7 +1302,7 @@ async function generate(chat,existing=null,image=null){
   delete out.error;
   out.incomplete=true;
   save();
-  render();
+  render(sentMessageId);
   let body,checkLocalStatus=false;
   try{
     const localDirect=usingLocal&&!existing?.text&&!(last.files||[]).length?directAnswer(last.text.trim()):null;
@@ -1369,20 +1436,21 @@ async function send(){
     state.memories.push({id:uid(),text:remember[1].slice(0,1500)});
     toast('Im Gedächtnis gespeichert');
   }
-  chat.messages.push({
+  const message={
     id:uid(),role:'user',text:question,
     files:imageName?[]:attachments.map(file=>({...file})),
     research:!localOnly()&&!imageName&&research,
     deep:!imageName&&deep,
     ...(imageName?{imageName}:{})
-  });
+  };
+  chat.messages.push(message);
   const image=pendingImage?.base64||null;
   attachments=[];
   pendingImage=null;
   renderPending();
   $('prompt').value='';
   save();
-  return generate(chat,null,image);
+  return generate(chat,null,image,message.id);
 }
 async function encodeVisionImage(file){
   if(!file.size||file.size>12*1024*1024)throw Error('Das Bild darf bis zu 12 MB groß sein.');
@@ -1421,17 +1489,107 @@ async function encodeVisionImage(file){
     URL.revokeObjectURL(url);
   }
 }
-function speak(text){
-  if(!('speechSynthesis' in window)){toast('Vorlesen nicht verfügbar.');return}
-  const utterance=new SpeechSynthesisUtterance(text.replace(/```[\s\S]*?```/g,' Codeblock. ').slice(0,12000));
-  utterance.lang='de-DE';
-  if(localOnly()){
-    const voice=speechSynthesis.getVoices().find(item=>item.localService&&/^de(?:-|$)/i.test(item.lang));
-    if(!voice){toast('Keine deutsche Stimme auf diesem Gerät verfügbar.');return}
-    utterance.voice=voice;
+let speechSession=null,speechVoicePreference=state.settings.speechVoice;
+const unavailableVoiceOption='__hotteai-unavailable__';
+function speechStyle(value){return value==='standard'?'standard':'hotte'}
+function synthesisEngine(){
+  const synthesis=window.speechSynthesis;
+  return typeof window.SpeechSynthesisUtterance==='function'&&typeof synthesis?.getVoices==='function'
+    &&typeof synthesis.speak==='function'&&typeof synthesis.cancel==='function'?synthesis:null;
+}
+function availableSpeechVoices(synthesis=synthesisEngine()){
+  if(!synthesis)return [];
+  try{return germanVoices(synthesis.getVoices(),localOnly())}catch{return []}
+}
+function unavailableSpeechMessage(synthesis){
+  if(!synthesis)return 'Vorlesen ist in diesem Browser nicht verfügbar.';
+  return localOnly()?'Keine deutsche Stimme auf diesem Gerät verfügbar.':'Keine deutsche Systemstimme verfügbar.';
+}
+function refreshSpeechSettings(){
+  const preferred=speechVoicePreference;
+  const synthesis=synthesisEngine();
+  const voices=availableSpeechVoices(synthesis);
+  const field=$('speechVoice');
+  const options=voices.map(voice=>new Option(`${voice.name} · ${voice.lang}`,voice.voiceURI));
+  const unavailable=preferred&&!voices.some(voice=>voice.voiceURI===preferred);
+  if(unavailable)options.push(new Option('Gespeicherte Stimme derzeit nicht verfügbar',unavailableVoiceOption));
+  field.replaceChildren(new Option('Automatisch · Deutsch',''),...options);
+  field.value=unavailable?unavailableVoiceOption:preferred;
+  field.disabled=!voices.length;
+  $('speechPreview').disabled=!voices.length;
+  const status=$('speechUnavailable');
+  status.hidden=Boolean(voices.length);
+  status.textContent=voices.length?'':unavailableSpeechMessage(synthesis);
+}
+function updateSpeechControls(){
+  $('speechStop').disabled=!speechSession;
+  const previewPlaying=Boolean(speechSession?.preview&&speechSession.started);
+  $('speechPreview').classList.toggle('speech-playing',previewPlaying);
+  $('speechPlaybackStatus').hidden=!previewPlaying;
+  $('speechPlaybackStatus').classList.toggle('speech-playing',previewPlaying);
+  for(const button of $('messages').querySelectorAll('[data-speech-message]')){
+    button.textContent=button.dataset.speechMessage===speechSession?.messageId?'Vorlesen stoppen':'Vorlesen';
   }
-  speechSynthesis.cancel();
-  speechSynthesis.speak(utterance);
+}
+function stopSpeech(){
+  if(!speechSession)return;
+  const synthesis=speechSession.synthesis;
+  speechSession=null;
+  try{synthesis.cancel()}catch{}
+  updateSpeechControls();
+}
+function speechAction(message){
+  const button=action(speechSession?.messageId===message.id?'Vorlesen stoppen':'Vorlesen',()=>{
+    if(speechSession?.messageId===message.id){stopSpeech();return}
+    speak(continuationDraft(message),{messageId:message.id});
+  });
+  button.dataset.speechMessage=message.id;
+  return button;
+}
+function speak(text,options={}){
+  const synthesis=synthesisEngine();
+  const voices=availableSpeechVoices(synthesis);
+  const style=speechStyle(options.style??state.settings.speechStyle);
+  const preferred=options.voiceURI??state.settings.speechVoice;
+  const selected=selectSpeechVoice(voices,style,preferred);
+  if(!selected){toast(unavailableSpeechMessage(synthesis));return}
+  const parts=speechSegments(speechText(text,style));
+  if(!parts.length){toast('Kein Text zum Vorlesen.');return}
+  stopSpeech();
+  const profile=SPEECH_PROFILES[style];
+  const session={synthesis,messageId:options.messageId,preview:options.preview===true,utterances:[],remaining:parts.length};
+  speechSession=session;
+  updateSpeechControls();
+  try{
+    for(const part of parts){
+      const utterance=new window.SpeechSynthesisUtterance(part);
+      utterance.voice=selected;
+      utterance.lang=selected.lang||'de-DE';
+      utterance.rate=profile.rate;
+      utterance.pitch=profile.pitch;
+      utterance.onstart=()=>{
+        if(speechSession!==session||session.started)return;
+        session.started=true;
+        updateSpeechControls();
+      };
+      utterance.onend=()=>{
+        if(speechSession!==session)return;
+        if(--session.remaining===0){speechSession=null;updateSpeechControls()}
+      };
+      utterance.onerror=event=>{
+        if(speechSession!==session)return;
+        stopSpeech();
+        if(!['canceled','interrupted'].includes(event.error))toast('Die Sprachausgabe konnte nicht abgespielt werden.');
+      };
+      session.utterances.push(utterance);
+      // Queue directly from the click so Safari accepts all utterances.
+      synthesis.speak(utterance);
+      if(speechSession!==session)break;
+    }
+  }catch{
+    stopSpeech();
+    toast('Die Sprachausgabe konnte nicht abgespielt werden.');
+  }
 }
 function voice(){
   if(localOnly())return;
@@ -1961,7 +2119,22 @@ $('filterProject').onchange=renderHistory;
 $('settingsOpen').onclick=openSettings;
 $('modelLabel').onclick=openSettings;
 $('saveSettings').onclick=()=>$('settings').close();
-$('settings').addEventListener('close',persistSettings);
+$('settings').addEventListener('close',()=>{
+  if(speechSession?.preview)stopSpeech();
+  persistSettings();
+});
+$('speechStyle').onchange=stopSpeech;
+$('speechVoice').onchange=event=>{
+  const value=event.currentTarget.value;
+  if(value!==unavailableVoiceOption)speechVoicePreference=value;
+  stopSpeech();
+  refreshSpeechSettings();
+};
+$('speechPreview').onclick=()=>speak(SPEECH_PREVIEW,{style:$('speechStyle').value,voiceURI:speechVoicePreference,preview:true});
+$('speechStop').onclick=stopSpeech;
+synthesisEngine()?.addEventListener?.('voiceschanged',refreshSpeechSettings);
+refreshSpeechSettings();
+window.addEventListener('pagehide',stopSpeech);
 $('executionMode').onchange=selectExecutionMode;
 $('installLocalModel').onclick=downloadLocalModel;
 $('cancelLocalModel').onclick=()=>modelInstall?.abort();
@@ -2100,5 +2273,5 @@ $('imageInput').onchange=async e=>{
     }
   }
 };
-$('memoryOpen').onclick=()=>{renderMemory();$('memoryDialog').showModal();closeSide()};$('memoryAdd').onclick=()=>{let t=$('memoryInput').value.trim();if(t){state.memories.push({id:uid(),text:t.slice(0,1500)});$('memoryInput').value='';save();renderMemory()}};document.querySelectorAll('[data-close]').forEach(b=>b.onclick=()=>b.closest('dialog').close());$('backup').onclick=()=>download('HotteAI-Backup-'+new Date().toISOString().slice(0,10)+'.json',JSON.stringify(state,null,2));$('importBtn').onclick=()=>$('importFile').click();$('importFile').onchange=async e=>{if(generating())return;try{let f=e.target.files[0];if(!f)return;if(f.size>50*1024*1024)throw Error('Datei größer als 50 MB.');let d=JSON.parse(await f.text()),b=Array.isArray(d)?importChatGPT(d):validateBackup(d);if(!confirm(`${b.chats.length} Chats und ${b.memories.length} Gedächtniseinträge zusätzlich importieren?`))return;let before=structuredClone(state);state.chats.unshift(...b.chats);state.memories.push(...b.memories);if(!save()){state=before;throw Error('Browser-Speicher reicht nicht. Import nicht übernommen.')}render();toast('Import abgeschlossen.')}catch(err){toast(err.message)}finally{e.target.value=''}};$('clearAll').onclick=()=>{if(generating())return;if(confirm('Alle gespeicherten Chats und Gedächtniseinträge unwiderruflich löschen?')){state.chats=[];state.memories=[];state.active=null;resetAttachments();renderPending();save();render();toast('Chats und Gedächtnis gelöscht.')}};document.body.classList.toggle('light',state.settings.theme==='light');connectedStatus();renderToggles();render();if(localOnly())void refreshLocalStatus();else probeSavedAccess();if('serviceWorker' in navigator&&location.protocol!=='file:')navigator.serviceWorker.register('./sw.js').catch(()=>{});
+$('memoryOpen').onclick=()=>{renderMemory();$('memoryDialog').showModal();closeSide()};$('memoryAdd').onclick=()=>{let t=$('memoryInput').value.trim();if(t){state.memories.push({id:uid(),text:t.slice(0,1500)});$('memoryInput').value='';save();renderMemory()}};document.querySelectorAll('[data-close]').forEach(b=>b.onclick=()=>b.closest('dialog').close());$('backup').onclick=()=>download('HotteAI-Backup-'+new Date().toISOString().slice(0,10)+'.json',JSON.stringify(state,null,2));$('importBtn').onclick=()=>$('importFile').click();$('importFile').onchange=async e=>{if(generating())return;try{let f=e.target.files[0];if(!f)return;if(f.size>50*1024*1024)throw Error('Datei größer als 50 MB.');let d=JSON.parse(await f.text()),b=Array.isArray(d)?importChatGPT(d):validateBackup(d);if(!confirm(`${b.chats.length} Chats und ${b.memories.length} Gedächtniseinträge zusätzlich importieren?`))return;let before=structuredClone(state);state.chats.unshift(...b.chats);state.memories.push(...b.memories);if(!save()){state=before;throw Error('Browser-Speicher reicht nicht. Import nicht übernommen.')}render();toast('Import abgeschlossen.')}catch(err){toast(err.message)}finally{e.target.value=''}};$('clearAll').onclick=()=>{if(generating())return;if(confirm('Alle gespeicherten Chats und Gedächtniseinträge unwiderruflich löschen?')){stopSpeech();state.chats=[];state.memories=[];state.active=null;resetAttachments();renderPending();save();render();toast('Chats und Gedächtnis gelöscht.')}};document.body.classList.toggle('light',state.settings.theme==='light');connectedStatus();renderToggles();render();if(localOnly())void refreshLocalStatus();else probeSavedAccess();if('serviceWorker' in navigator&&location.protocol!=='file:')navigator.serviceWorker.register('./sw.js').catch(()=>{});
 </script></body></html>

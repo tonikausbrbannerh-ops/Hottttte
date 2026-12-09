@@ -1,4 +1,4 @@
-# HotteAI 3.2.5
+# HotteAI 3.2.6
 
 HotteAI ist eine deutschsprachige Web-App für GitHub Pages. Chats, Projekte, Einstellungen und Gedächtnis liegen im Browser. Der Cloud-Modus nutzt einen geschützten Cloudflare Worker. Im Gerätemodus läuft die Text-KI direkt im Browser.
 
@@ -18,11 +18,17 @@ Auf einem neuen Gerät öffnest du **Einstellungen & Modelle**, gibst einmalig d
 
 ## Bestehende Installation aktualisieren
 
-1. Aktualisiere den bestehenden GitHub-Pages-Pfad mit den App-Dateien in diesem Projekt. Der Service Worker lädt das neue Paket beim nächsten Online-Besuch. Öffne die App anschließend erneut, falls noch die vorherige Version angezeigt wird. Im Kopfbereich sollte **HotteAI 3.2.5** stehen.
+1. Aktualisiere den bestehenden GitHub-Pages-Pfad mit den App-Dateien in diesem Projekt. Der Service Worker lädt das neue Paket beim nächsten Online-Besuch. Öffne die App anschließend erneut, falls noch die vorherige Version angezeigt wird. Im Kopfbereich sollte **HotteAI 3.2.6** stehen.
 2. Lass den mit GitHub verbundenen Cloudflare Worker aus demselben Commit bauen. Für eine manuelle Veröffentlichung enthält `wrangler.json` den bestehenden Worker-Namen `hotteai-05d1`. `wrangler deploy` bündelt seine JavaScript-Module. `keep_vars` erhält die vorhandenen Dashboard-Variablen. `APP_TOKEN`, Anbieter-Secrets und den bisherigen erlaubten Ursprung weiterverwenden.
-3. Der Verbindungstest unter **Einstellungen & Modelle** zeigt die aktive Worker-Version. Für 3.2.5 sollte dort **Server 3.2.5** stehen.
+3. Der Verbindungstest unter **Einstellungen & Modelle** zeigt die aktive Worker-Version. Für 3.2.6 sollte dort **Server 3.2.6** stehen.
 
 Chat-Backups enthalten Chats und Gedächtnis. Die Anbieter-Schlüssel bleiben im Worker. Der private Zugangscode wird separat vom Chat-Backup gespeichert. Backups gehören in einen privaten Speicher.
+
+## Vorlesen mit Hotte
+
+Unter **Einstellungen & Modelle → Vorlesen** ist Hotte voreingestellt. Er liest berlinisch-märkisch, etwas ruhiger und mit niedrigerer Tonhöhe. **Hörprobe abspielen** hilft bei der Auswahl der deutschen Systemstimme. Die Einstellung **Standard** liest hochdeutsch vor. Klangfarbe und Stimmauswahl hängen von den verfügbaren Stimmen des Geräts ab. Im Gerätemodus verwendet HotteAI ausschließlich als lokal verfügbare deutsche Stimmen.
+
+Menüs, Dialoge und neue Nachrichten haben kurze Übergänge. HotteAI berücksichtigt die Systemeinstellung **Bewegung reduzieren**.
 
 ## KI auf dem iPhone
 
