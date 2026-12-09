@@ -1,4 +1,4 @@
-export const VERSION='3.2.4';
+export const VERSION='3.2.5';
 
 // Exact rational arithmetic, bounded to prevent oversized computation.
 function gcd(a,b){a=a<0n?-a:a;b=b<0n?-b:b;while(b){[a,b]=[b,a%b]}return a||1n}

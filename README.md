@@ -1,10 +1,12 @@
-# HotteAI 3.2.4
+# HotteAI 3.2.5
 
 HotteAI ist eine deutschsprachige Web-App für GitHub Pages. Chats, Projekte, Einstellungen und Gedächtnis liegen im Browser. Der Cloud-Modus nutzt einen geschützten Cloudflare Worker. Im Gerätemodus läuft die Text-KI direkt im Browser.
 
 HotteAI prüft vollständige mathematische Gleichungen. Wenn die Rechenprüfung einen Entwurf verwirft, ersetzt der Prüfhinweis den Entwurf und die Werkzeugergebnisse bleiben im Protokoll. Unterbrochene Tabellenzeilen lassen sich fortsetzen. Wenn du das Rechenwerkzeug im Cloud-Modus ausdrücklich verlangst, liefert HotteAI erst nach einer erfolgreich ausgeführten Berechnung Antworttext. Für gleichzeitige Recherche verwendet dieser Modus Wikipedia als Kontext.
 
 Im Chat steht das Ergebnis mit einer kurzen Begründung. **Werkzeuge & Qualitätsprüfung** öffnet die ausgeführten Rechnungen und Prüfergebnisse. Einen ausführlichen Rechenweg kannst du direkt in deiner Frage anfordern.
+
+Die dunkle Oberfläche führt Chat, Einstellungen, Gedächtnis und Rechner in einem gemeinsamen Design zusammen. Während einer Anfrage zeigt die Orbit-Anzeige den aktuellen Arbeitsstatus. Die Grafik und die Stile gehören zum Offline-Paket.
 
 ## HotteAI öffnen
 
@@ -16,9 +18,9 @@ Auf einem neuen Gerät öffnest du **Einstellungen & Modelle**, gibst einmalig d
 
 ## Bestehende Installation aktualisieren
 
-1. Aktualisiere den bestehenden GitHub-Pages-Pfad mit den App-Dateien in diesem Projekt. Der Service Worker lädt das neue Paket beim nächsten Online-Besuch. Öffne die App anschließend erneut, falls noch die vorherige Version angezeigt wird. Im Kopfbereich sollte **HotteAI 3.2.4** stehen.
+1. Aktualisiere den bestehenden GitHub-Pages-Pfad mit den App-Dateien in diesem Projekt. Der Service Worker lädt das neue Paket beim nächsten Online-Besuch. Öffne die App anschließend erneut, falls noch die vorherige Version angezeigt wird. Im Kopfbereich sollte **HotteAI 3.2.5** stehen.
 2. Lass den mit GitHub verbundenen Cloudflare Worker aus demselben Commit bauen. Für eine manuelle Veröffentlichung enthält `wrangler.json` den bestehenden Worker-Namen `hotteai-05d1`. `wrangler deploy` bündelt seine JavaScript-Module. `keep_vars` erhält die vorhandenen Dashboard-Variablen. `APP_TOKEN`, Anbieter-Secrets und den bisherigen erlaubten Ursprung weiterverwenden.
-3. Der Verbindungstest unter **Einstellungen & Modelle** zeigt die aktive Worker-Version. Für 3.2.4 sollte dort **Server 3.2.4** stehen.
+3. Der Verbindungstest unter **Einstellungen & Modelle** zeigt die aktive Worker-Version. Für 3.2.5 sollte dort **Server 3.2.5** stehen.
 
 Chat-Backups enthalten Chats und Gedächtnis. Die Anbieter-Schlüssel bleiben im Worker. Der private Zugangscode wird separat vom Chat-Backup gespeichert. Backups gehören in einen privaten Speicher.
 

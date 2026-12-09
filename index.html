@@ -1,32 +1,257 @@
-<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="theme-color" content="#101210"><meta name="apple-mobile-web-app-capable" content="yes"><title>HotteAI – Deine eigene KI</title><link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon.png"><style>
-:root{color-scheme:dark;--bg:#101210;--side:#191c19;--card:#202420;--line:#343b35;--text:#f4f6f2;--muted:#a9b5aa;--accent:#b9f4b0;--on:#162514;--user:#2b382d;--warn:#ffd28a}*{box-sizing:border-box}body.light{color-scheme:light;--bg:#f8faf6;--side:#edf1eb;--card:#fff;--line:#d6ded4;--text:#1b281d;--muted:#526453;--accent:#286c39;--on:#fff;--user:#e0eddc;--warn:#854e00}body{margin:0;background:var(--bg);color:var(--text);font:15px/1.5 system-ui,-apple-system,sans-serif}button,input,textarea,select{font:inherit;color:inherit}button{cursor:pointer;border:1px solid var(--line);border-radius:11px;background:var(--card);padding:9px 13px}button:hover{border-color:var(--accent)}button:disabled{opacity:.45;cursor:not-allowed}button.primary{background:var(--accent);color:var(--on);border:0;font-weight:700}button.flat{background:transparent;border:0}button.small{font-size:12px;padding:5px 8px}a{color:var(--accent);overflow-wrap:anywhere}input,textarea,select{background:var(--bg);border:1px solid var(--line);border-radius:9px;padding:10px;width:100%}textarea{resize:vertical;min-height:44px}#app{display:grid;grid-template-columns:270px 1fr;height:100dvh}aside{background:var(--side);border-right:1px solid var(--line);padding:20px 14px;display:flex;flex-direction:column;gap:12px;min-height:0}#brand{font-size:22px;font-weight:800;letter-spacing:-.7px;display:flex;align-items:center;gap:9px}.logo{background:var(--accent);color:var(--on);border-radius:12px;display:inline-grid;place-items:center;width:34px;height:34px;font-weight:900}#history{overflow:auto;flex:1;min-height:0}.history-item{display:flex;align-items:center;margin:3px 0;border-radius:9px}.history-item.active{background:var(--card)}.history-item>button:first-child{flex:1;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}main{min-width:0;min-height:0;display:flex;flex-direction:column}header{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:12px 20px;border-bottom:1px solid var(--line)}.row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.muted{color:var(--muted);font-size:12px}.status{min-width:0;overflow-wrap:anywhere;display:flex;align-items:center;gap:6px;color:var(--muted);font-size:12px}.dot{background:#a8a8a8;width:8px;height:8px;border-radius:50%}.dot.ready{background:#75c780}.dot.busy{background:#e2af55}#progress{width:100%;height:4px;border:0;accent-color:var(--accent)}#messages{flex:1;min-height:0;overflow:auto;scroll-behavior:smooth;padding:25px max(16px,calc((100% - 760px)/2)) 15px}.welcome{max-width:680px;margin:6vh auto;text-align:center}.welcome h1{font-size:clamp(29px,5vw,47px);letter-spacing:-1.6px;line-height:1.13;margin:14px 0}.welcome p{color:var(--muted)}.eyebrow{font-size:11px;letter-spacing:2px;color:var(--accent);font-weight:700}.suggestions{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:24px;text-align:left}.suggestions button{text-align:left;padding:15px;min-height:74px}.suggestions strong{display:block}.msg{margin:0 0 25px;overflow-wrap:anywhere}.msg.user{display:flex;align-items:flex-end;flex-direction:column}.bubble{max-width:88%;padding:12px 16px;border-radius:19px 19px 5px 19px;background:var(--user);white-space:pre-wrap}.answer{white-space:pre-wrap;font-size:15px;line-height:1.65}.answer h1,.answer h2,.answer h3{margin:12px 0;font-size:1.22em;white-space:normal}.answer pre{white-space:pre;overflow:auto;background:var(--card);border:1px solid var(--line);padding:12px;border-radius:9px;position:relative}.answer code{font-family:ui-monospace,monospace;font-size:.9em}.answer pre button{display:block;margin-left:auto}.message-head{font-size:12px;color:var(--muted);font-weight:650;margin-bottom:8px}.actions{display:flex;gap:4px;flex-wrap:wrap;margin-top:6px}.sources{font-size:12px;border-left:2px solid var(--accent);padding-left:12px;color:var(--muted);margin:10px 0}.sources a{display:block}.filetag{font-size:12px;border:1px solid var(--line);padding:4px 8px;border-radius:7px;display:inline-flex;gap:5px;align-items:center;margin:4px}.notice{color:var(--warn);font-size:13px;white-space:pre-wrap}.composer-wrap{padding:10px max(14px,calc((100% - 780px)/2)) max(12px,env(safe-area-inset-bottom));background:var(--bg)}.composer{border:1px solid var(--line);border-radius:20px;background:var(--card);padding:9px 12px}.composer textarea{background:transparent;border:0;resize:none;outline:0;min-height:60px;max-height:160px;padding:7px 4px}.tools{display:flex;gap:5px;align-items:center;flex-wrap:wrap}.tools .spacer{flex:1}.toggle.on{border-color:var(--accent);color:var(--accent)}.footer{text-align:center;color:var(--muted);font-size:11px;margin-top:8px}dialog{border:1px solid var(--line);border-radius:18px;background:var(--side);color:var(--text);padding:23px;width:min(560px,calc(100% - 24px));max-height:88dvh;overflow:auto}dialog::backdrop{background:#0008}dialog h2{margin:0 0 12px;font-size:22px}label.field{display:block;margin:12px 0;font-size:13px}label.field>*{margin-top:5px}#menu{display:none}#overlay{display:none}#toast{position:fixed;bottom:15px;left:50%;transform:translateX(-50%);background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 16px;z-index:10;max-width:90%;box-shadow:0 6px 30px #0004}#toast[hidden], [hidden]{display:none!important}.memory-entry{padding:10px;border-bottom:1px solid var(--line);white-space:pre-wrap;overflow-wrap:anywhere}.memory-entry button{float:right;margin-left:10px}#newChatHeader{white-space:nowrap;min-height:40px}header>.row:last-child{justify-content:flex-end}#modelLabel{max-width:42vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}@media(max-width:720px){#app{grid-template-columns:1fr}aside{position:fixed;z-index:4;inset:0 auto 0 0;width:min(310px,86vw);transform:translateX(-105%);transition:.2s}aside.open{transform:none}#overlay.open{display:block;position:fixed;inset:0;background:#0008;z-index:3}#menu{display:inline-block}header{padding:10px 12px}.welcome{margin:3vh auto}.suggestions{gap:7px}.tools button{padding:7px 8px}.msg{margin-bottom:20px}.bubble{max-width:94%}#messages{padding-top:16px}}@media(max-width:365px){.suggestions{grid-template-columns:1fr}.tools{gap:3px}}
-.answer table{border-collapse:collapse;white-space:normal;width:100%;font-size:13px;margin:12px 0}.answer th,.answer td{border:1px solid var(--line);padding:7px;vertical-align:top}.answer th{background:var(--card);text-align:left}.table-scroll{overflow:auto;max-width:100%}.answer details{margin-top:10px;font-size:13px}.answer ul{white-space:normal}@media print{aside,header,.composer-wrap,.actions,#overlay,#progress{display:none!important}#app,main,#messages{display:block;height:auto;overflow:visible;background:white;color:black}body{background:white;color:black}.msg{break-inside:avoid}.bubble{background:#eee}.answer th{background:#eee}}
-</style></head><body><div id="app"><div id="overlay"></div><aside id="sidebar"><div id="brand"><span class="logo">H</span> HotteAI</div><button class="primary" id="newChat" type="button">＋ Neuer Chat</button><input id="searchHistory" placeholder="Chats durchsuchen …" aria-label="Chats durchsuchen"><select id="filterProject" aria-label="Projekte filtern"><option value="">Alle Projekte</option></select><div class="muted">DEINE GESPRÄCHE</div><div id="history"></div><button id="memoryOpen">◉ Gedächtnis</button><button id="settingsOpen">⚙ Einstellungen & Modelle</button><div class="muted">Version 3.2.4 · Chatverlauf auf diesem Gerät.</div></aside><main><header><div class="row"><button id="menu" class="flat" aria-label="Menü">☰</button><button id="newChatHeader" class="primary small" type="button">＋ Neuer Chat</button><button id="modelLabel" class="flat" title="Modell auswählen">HotteAI 3.2.4 · Cloud ▾</button></div><div class="row"><span class="status"><span id="dot" class="dot"></span><span id="status" role="status">Nicht verbunden</span></span><button class="small" id="projectBtn" title="Projekt zuordnen">Projekt</button></div></header><progress id="progress" max="1" value="0" hidden></progress><div id="messages" aria-live="polite"></div><div class="composer-wrap"><div id="pending"></div><div class="composer"><textarea id="prompt" placeholder="Frag HotteAI …" aria-label="Deine Nachricht"></textarea><div class="tools"><button id="attach" title="Textdatei, PDF, Word oder Excel hinzufügen">＋ Datei</button><button id="imageAttach" type="button" title="Bild für die Analyse mit Gemini hinzufügen">＋ Bild</button><button id="research" class="toggle" title="Internetrecherche (online)">◎ Web</button><button id="calcOpen" title="Lokaler Taschenrechner">± Rechnen</button><button id="deep" class="toggle" title="Ausführlicher Antwortmodus">◈ Denken</button><button id="voice" title="Spracheingabe">🎙</button><span class="spacer"></span><button id="stop" hidden>■ Stopp</button><button id="send" class="primary" aria-label="Nachricht senden">↑ Senden</button></div></div><div id="modeFooter" class="footer">Cloud-KI · Antworten können Fehler enthalten.</div></div></main></div><input id="fileInput" type="file" accept=".txt,.md,.csv,.json,.log,.pdf,.html,.xml,.js,.py,.ts,.css,.yaml,.yml,.docx,.xlsx" multiple hidden><input id="imageInput" type="file" accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp" hidden><input id="importFile" type="file" accept="application/json,.json" hidden><dialog id="settings"><div class="row" style="justify-content:space-between"><h2>Einstellungen</h2><button class="flat" data-close>✕</button></div><label class="field">KI-Betrieb<select id="executionMode"><option value="cloud">Cloud über deinen Worker</option><option value="local">Nur auf diesem Gerät</option></select></label>
-<section id="localSettings" hidden>
-<p class="muted">Nach dem einmaligen Modelldownload laufen Textantworten direkt auf diesem Gerät. Web-Recherche, Bildanalyse, PDF-Import und Browser-Spracheingabe sind in diesem Modus deaktiviert.</p>
-<p id="localModelInfo" class="muted" role="status"></p>
-<div class="row"><button id="installLocalModel" class="primary" type="button">Lokales Modell herunterladen</button><button id="cancelLocalModel" type="button" hidden>Download abbrechen</button><button id="removeLocalModel" type="button" hidden>Modell entfernen</button></div>
-<progress id="localModelProgress" max="1" value="0" hidden></progress>
-</section>
-<section id="cloudSettings">
-<p id="cloudEndpointHint" class="muted">Die HotteAI-Serveradresse ist voreingestellt.</p>
-<label class="field">Privater HotteAI-Zugangscode<input id="cloudToken" type="password" autocomplete="off" placeholder="Privaten Zugangscode eingeben"></label>
-<label class="row"><input type="checkbox" id="rememberAccess" style="width:auto" checked> Zugang auf diesem Gerät merken</label>
-<p class="muted">Nutze den privaten Zugangscode deiner HotteAI-Installation. Die API-Schlüssel der Anbieter bleiben auf dem Worker.</p>
-<div class="row"><button id="loadModel" class="primary" type="button">Cloud verbinden</button><button id="unloadModel" type="button" hidden>Zugang entfernen</button></div>
-<div id="engineInfo" class="muted" style="margin:8px 0" role="status">Noch kein Cloud-Zugang eingerichtet.</div>
-<label class="field">Cloud-Modell<select id="modelSelect"><option value="auto">Automatisch · schnell oder stark</option><option value="openai/gpt-oss-20b">Schnell · GPT-OSS 20B</option><option value="openai/gpt-oss-120b">Max · GPT-OSS 120B</option></select></label>
-<details id="workerOverride">
-  <summary>Eigene Worker-Adresse</summary>
-  <label class="field">Abweichende HTTPS-Adresse<input id="cloudUrl" type="url" placeholder="https://…workers.dev" autocomplete="off"></label>
-  <p class="muted">Leer lassen, um die voreingestellte HotteAI-Adresse zu verwenden. Jeder Worker hat seinen eigenen Zugangscode.</p>
-</details>
-<ul id="providerInfo" class="muted" aria-label="Anbieterstatus und Kontingente" hidden></ul>
-<label class="row"><input type="checkbox" id="allowProviderFallback" style="width:auto"> Bei Ausfällen freigegebene Ersatzanbieter verwenden</label>
-<p class="muted">Wenn diese Option aktiv ist, können deine Frage, übernommene Chatnachrichten und Textauszüge aus Anhängen an einen auf deinem Worker freigegebenen Ersatzanbieter gesendet werden.</p>
-<label class="row"><input type="checkbox" id="allowPaidUsage" style="width:auto"> Kostenpflichtige KI-Anfragen für diesen Worker erlauben</label>
-<p class="muted">Standardmäßig verwendet der Worker nur ausdrücklich als kostenfrei konfigurierte Modelle und Zugänge. Die Kostenfreigabe gilt zusätzlich zu den Einstellungen deines Workers.</p>
-</section><label class="field">Persönlichkeit / Anweisungen<textarea id="persona" rows="3" placeholder="Wie soll deine KI antworten?"></textarea></label><label class="row"><input type="checkbox" id="autoContinue" style="width:auto"> Lange Antworten einmal automatisch fortsetzen</label><label class="row"><input type="checkbox" id="qualityCheck" style="width:auto"> KI-Gegenprüfung im Denkmodus (zusätzliche Anfragen)</label><label class="field">Kreativität <span id="tempValue"></span><input id="temp" type="range" min="0.1" max="1.2" step="0.1"></label><label class="field">Darstellung<select id="theme"><option value="dark">Dunkel</option><option value="light">Hell</option></select></label><label class="row"><input type="checkbox" id="autoMemory" style="width:auto"> Relevante frühere Chats als Kontext verwenden</label><p class="muted">HotteAI sucht lokal nach passenden Nachrichten innerhalb desselben Projekts und überträgt ausgewählte Treffer als Kontext. Manuell gespeicherte Gedächtniseinträge gelten projektübergreifend.</p><div class="row"><button id="backup">Chat-Backup exportieren</button><button id="importBtn">Backup / ChatGPT-Export importieren</button><button id="clearAll">Alle Chats & Gedächtnis löschen</button></div><p class="muted">Exportdateien sind unverschlüsselt. Im Cloud-Modus erhält der verwendete Anbieter deine Frage und ausgewählten Kontext. Web-Recherche kann einen Suchdienst und Spracheingabe einen Browserdienst nutzen. PDF-Import lädt bei Bedarf PDF.js. Das Betriebssystem kann Browserdaten löschen.</p><button id="saveSettings" class="primary">Schließen</button></dialog><dialog id="memoryDialog"><div class="row" style="justify-content:space-between"><h2>Dein Gedächtnis</h2><button class="flat" data-close>✕</button></div><p class="muted">Gespeicherte Einträge können als Kontext in neuen Chats verwendet werden. Du kannst im Browser Schutz vor automatischem Löschen beantragen.</p><textarea id="memoryInput" placeholder="z. B. Ich bevorzuge kurze, direkte Antworten."></textarea><div class="row"><button id="memoryAdd" class="primary">Speichern</button><button id="persistMemory">Browserspeicher schützen</button></div><div id="memoryList"></div></dialog><div id="toast" hidden role="status"></div>
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0b0e13">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <title>HotteAI – Deine eigene KI</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="icon.png">
+  <link rel="stylesheet" href="hotteai.css">
+</head>
+<body>
+  <div id="app">
+    <div id="overlay" aria-hidden="true"></div>
+    <aside id="sidebar" aria-label="Chat-Navigation">
+      <div id="brand" class="sidebar-brand">
+        <span class="logo" aria-hidden="true">H</span>
+        <span>HotteAI</span>
+      </div>
+      <button class="primary new-chat" id="newChat" type="button">
+        <span class="ui-icon" data-icon="plus" aria-hidden="true">+</span> Neuer Chat
+      </button>
+      <label class="sidebar-search">
+        <span class="ui-icon" data-icon="search" aria-hidden="true">⌕</span>
+        <input id="searchHistory" type="search" placeholder="Chats durchsuchen …" aria-label="Chats durchsuchen">
+      </label>
+      <select id="filterProject" aria-label="Projekte filtern">
+        <option value="">Alle Projekte</option>
+      </select>
+      <h2 class="sidebar-heading">Verlauf</h2>
+      <nav id="history" aria-label="Gespeicherte Gespräche"></nav>
+      <footer class="sidebar-footer">
+        <button id="memoryOpen" class="flat sidebar-link" type="button" aria-haspopup="dialog">
+          <span class="ui-icon" data-icon="memory" aria-hidden="true">◉</span> Gedächtnis
+        </button>
+        <button id="settingsOpen" class="flat sidebar-link" type="button" aria-haspopup="dialog">
+          <span class="ui-icon" data-icon="settings" aria-hidden="true">⚙</span> Einstellungen &amp; Modelle
+        </button>
+        <small class="sidebar-build muted"><span id="appVersion"></span> <span>· Verlauf auf diesem Gerät</span></small>
+      </footer>
+    </aside>
+    <main>
+      <header class="app-header">
+        <div class="row header-main">
+          <button id="menu" class="flat icon-button" type="button" aria-label="Menü" aria-controls="sidebar" aria-expanded="false">
+            <span class="ui-icon" data-icon="menu" aria-hidden="true">☰</span>
+          </button>
+          <button id="newChatHeader" class="primary small mobile-new" type="button" aria-label="Neuer Chat">
+            <span class="ui-icon" data-icon="plus" aria-hidden="true">+</span><span class="button-label">Neuer Chat</span>
+          </button>
+          <button id="modelLabel" class="flat model-pill" type="button" title="Modell auswählen" aria-haspopup="dialog">
+            <span id="modelLabelText">HotteAI</span><span class="ui-icon" data-icon="chevron" aria-hidden="true">⌄</span>
+          </button>
+        </div>
+        <div class="row header-meta">
+          <div class="status">
+            <span id="dot" class="dot" aria-hidden="true"></span><span id="status" role="status">Nicht verbunden</span>
+          </div>
+          <button class="small project-pill" id="projectBtn" type="button" title="Projekt zuordnen" aria-haspopup="dialog">
+            <span class="ui-icon" data-icon="folder" aria-hidden="true">▣</span><span id="projectBtnText">Projekt</span>
+          </button>
+        </div>
+      </header>
+      <progress id="progress" max="1" value="0" aria-label="Anfragefortschritt" hidden></progress>
+      <section id="messages" aria-label="Gespräch" aria-live="polite"></section>
+      <div id="chatActivity" class="chat-activity" hidden>
+        <span class="activity-orbit" aria-hidden="true"></span><span id="activityLabel" role="status"></span>
+      </div>
+      <div class="composer-wrap">
+        <div id="pending"></div>
+        <div class="composer">
+          <textarea id="prompt" placeholder="Frag HotteAI …" aria-label="Deine Nachricht"></textarea>
+          <div class="tools" role="group" aria-label="Nachrichtenwerkzeuge">
+            <div class="toolbar-left">
+              <button id="attach" type="button" title="Textdatei, PDF, Word oder Excel hinzufügen" aria-label="Datei hinzufügen">
+                <span class="ui-icon" data-icon="file" aria-hidden="true">▤</span><span class="button-label">Datei</span>
+              </button>
+              <button id="imageAttach" type="button" title="Bild für die Analyse mit Gemini hinzufügen" aria-label="Bild hinzufügen">
+                <span class="ui-icon" data-icon="image" aria-hidden="true">▧</span><span class="button-label">Bild</span>
+              </button>
+              <button id="research" class="toggle" type="button" title="Internetrecherche (online)" aria-label="Web-Recherche">
+                <span class="ui-icon" data-icon="globe" aria-hidden="true">◎</span><span class="button-label">Web</span>
+              </button>
+              <button id="calcOpen" type="button" title="Lokaler Taschenrechner" aria-label="Rechnen" aria-haspopup="dialog">
+                <span class="ui-icon" data-icon="calculator" aria-hidden="true">±</span><span class="button-label">Rechnen</span>
+              </button>
+              <button id="deep" class="toggle" type="button" title="Ausführlicher Antwortmodus" aria-label="Denken">
+                <span class="ui-icon" data-icon="spark" aria-hidden="true">✦</span><span class="button-label">Denken</span>
+              </button>
+              <button id="voice" type="button" title="Spracheingabe" aria-label="Spracheingabe">
+                <span class="ui-icon" data-icon="mic" aria-hidden="true">🎙</span>
+              </button>
+            </div>
+            <div class="toolbar-right">
+              <button id="stop" type="button" aria-label="Ausgabe stoppen" hidden>
+                <span class="ui-icon" data-icon="stop" aria-hidden="true">■</span><span class="button-label">Stopp</span>
+              </button>
+              <button id="send" class="primary" type="button" aria-label="Nachricht senden">
+                <span class="ui-icon" data-icon="arrow-up" aria-hidden="true">↑</span><span class="button-label">Senden</span>
+              </button>
+            </div>
+          </div>
+        </div>
+        <div id="modeFooter" class="footer composer-footer">Cloud-KI · Antworten können Fehler enthalten.</div>
+      </div>
+    </main>
+  </div>
+
+  <input id="fileInput" type="file" accept=".txt,.md,.csv,.json,.log,.pdf,.html,.xml,.js,.py,.ts,.css,.yaml,.yml,.docx,.xlsx" multiple hidden>
+  <input id="imageInput" type="file" accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp" hidden>
+  <input id="importFile" type="file" accept="application/json,.json" hidden>
+
+  <dialog id="settings" aria-labelledby="settingsTitle">
+    <header class="dialog-head">
+      <h2 id="settingsTitle">Einstellungen &amp; Modelle</h2>
+      <button class="flat icon-button" data-close type="button" aria-label="Einstellungen schließen"><span class="ui-icon" data-icon="close" aria-hidden="true">×</span></button>
+    </header>
+    <div class="dialog-body">
+      <section class="settings-section" aria-labelledby="connectionTitle">
+        <h3 id="connectionTitle">Verbindung</h3>
+        <label class="field">KI-Betrieb
+          <select id="executionMode"><option value="cloud">Cloud über deinen Worker</option><option value="local">Nur auf diesem Gerät</option></select>
+        </label>
+        <section id="localSettings" hidden>
+          <p class="muted">Nach dem einmaligen Modelldownload laufen Textantworten direkt auf diesem Gerät. Web-Recherche, Bildanalyse, PDF-Import und Browser-Spracheingabe sind in diesem Modus deaktiviert.</p>
+          <p id="localModelInfo" class="muted" role="status"></p>
+          <div class="row">
+            <button id="installLocalModel" class="primary" type="button">Lokales Modell herunterladen</button>
+            <button id="cancelLocalModel" type="button" hidden>Download abbrechen</button>
+            <button id="removeLocalModel" type="button" hidden>Modell entfernen</button>
+          </div>
+          <progress id="localModelProgress" max="1" value="0" aria-label="Fortschritt des Modelldownloads" hidden></progress>
+        </section>
+        <section id="cloudSettings">
+          <p id="cloudEndpointHint" class="muted">Die HotteAI-Serveradresse ist voreingestellt.</p>
+          <label class="field">Privater HotteAI-Zugangscode
+            <input id="cloudToken" type="password" autocomplete="off" placeholder="Privaten Zugangscode eingeben">
+          </label>
+          <label class="row checkbox-row"><input type="checkbox" id="rememberAccess" checked> Zugang auf diesem Gerät merken</label>
+          <p class="muted">Die API-Schlüssel der Anbieter bleiben auf dem Worker.</p>
+          <div class="row">
+            <button id="loadModel" class="primary" type="button">Cloud verbinden</button>
+            <button id="unloadModel" type="button" hidden>Zugang entfernen</button>
+          </div>
+          <div id="engineInfo" class="muted" role="status">Noch kein Cloud-Zugang eingerichtet.</div>
+          <ul id="providerInfo" class="muted" aria-label="Anbieterstatus und Kontingente" hidden></ul>
+          <label class="field">Cloud-Modell
+            <select id="modelSelect">
+              <option value="auto">Automatisch · schnell oder stark</option>
+              <option value="openai/gpt-oss-20b">Schnell · GPT-OSS 20B</option>
+              <option value="openai/gpt-oss-120b">Max · GPT-OSS 120B</option>
+            </select>
+          </label>
+          <details id="workerOverride">
+            <summary>Eigene Worker-Adresse</summary>
+            <label class="field">Abweichende HTTPS-Adresse<input id="cloudUrl" type="url" placeholder="https://…workers.dev" autocomplete="off"></label>
+            <p class="muted">Leer lassen, um die voreingestellte Adresse zu verwenden. Jeder Worker hat seinen eigenen Zugangscode.</p>
+          </details>
+          <label class="row checkbox-row"><input type="checkbox" id="allowProviderFallback"> Bei Ausfällen freigegebene Ersatzanbieter verwenden</label>
+          <p class="muted">Diese Freigabe erlaubt die Übermittlung von Fragen, übernommenen Nachrichten und Auszügen aus Anhängen an konfigurierten Ersatzanbieter.</p>
+          <label class="row checkbox-row"><input type="checkbox" id="allowPaidUsage"> Kostenpflichtige KI-Anfragen für diesen Worker erlauben</label>
+          <p class="muted">Standardmäßig verwendet der Worker nur ausdrücklich als kostenfrei konfigurierte Modelle und Zugänge. Die Kostenfreigabe gilt zusätzlich zu den Einstellungen deines Workers.</p>
+        </section>
+      </section>
+      <section class="settings-section" aria-labelledby="answerSettingsTitle">
+        <h3 id="answerSettingsTitle">Antworten</h3>
+        <label class="field">Persönlichkeit und Anweisungen<textarea id="persona" rows="3" placeholder="Wie soll deine KI antworten?"></textarea></label>
+        <label class="row checkbox-row"><input type="checkbox" id="autoContinue"> Lange Antworten einmal automatisch fortsetzen</label>
+        <label class="row checkbox-row"><input type="checkbox" id="qualityCheck"> KI-Gegenprüfung im Denkmodus (zusätzliche Anfragen)</label>
+        <label class="field">Kreativität <span id="tempValue"></span><input id="temp" type="range" min="0.1" max="1.2" step="0.1"></label>
+        <label class="field">Darstellung<select id="theme"><option value="dark">Dunkel</option><option value="light">Hell</option></select></label>
+      </section>
+      <section class="settings-section" aria-labelledby="storageSettingsTitle">
+        <h3 id="storageSettingsTitle">Verlauf und Daten</h3>
+        <label class="row checkbox-row"><input type="checkbox" id="autoMemory"> Relevante frühere Chats als Kontext verwenden</label>
+        <p class="muted">HotteAI sucht lokal nach passenden Nachrichten innerhalb desselben Projekts und überträgt ausgewählte Treffer als Kontext. Manuell gespeicherte Gedächtniseinträge gelten projektübergreifend.</p>
+        <div class="row">
+          <button id="backup" type="button">Chat-Backup exportieren</button>
+          <button id="importBtn" type="button">Backup / ChatGPT-Export importieren</button>
+          <button id="clearAll" class="danger" type="button">Alle Chats &amp; Gedächtnis löschen</button>
+        </div>
+        <p class="muted">Exportdateien sind unverschlüsselt. Im Cloud-Modus erhält der verwendete Anbieter deine Frage und ausgewählten Kontext. Web-Recherche kann einen Suchdienst und Spracheingabe einen Browserdienst nutzen. PDF-Import lädt bei Bedarf PDF.js. Das Betriebssystem kann Browserdaten löschen.</p>
+      </section>
+    </div>
+    <footer class="dialog-actions"><button id="saveSettings" class="primary" type="button">Schließen</button></footer>
+  </dialog>
+
+  <dialog id="memoryDialog" aria-labelledby="memoryTitle">
+    <header class="dialog-head">
+      <h2 id="memoryTitle">Dein Gedächtnis</h2>
+      <button class="flat icon-button" data-close type="button" aria-label="Gedächtnis schließen"><span class="ui-icon" data-icon="close" aria-hidden="true">×</span></button>
+    </header>
+    <div class="dialog-body">
+      <p class="muted">Gespeicherte Einträge können als Kontext in neuen Chats verwendet werden.</p>
+      <label class="field">Neuer Eintrag<textarea id="memoryInput" placeholder="Ich bevorzuge kurze, direkte Antworten."></textarea></label>
+      <div class="row">
+        <button id="memoryAdd" class="primary" type="button">Speichern</button>
+        <button id="persistMemory" type="button">Browserspeicher schützen</button>
+      </div>
+      <div id="memoryList"></div>
+    </div>
+  </dialog>
+
+  <dialog id="calculatorDialog" aria-labelledby="calculatorTitle">
+    <header class="dialog-head">
+      <h2 id="calculatorTitle">Rechner</h2>
+      <button class="flat icon-button" data-close type="button" aria-label="Rechner schließen"><span class="ui-icon" data-icon="close" aria-hidden="true">×</span></button>
+    </header>
+    <form id="calcForm" class="dialog-body">
+      <label class="field">Ausdruck<input id="calcExpression" type="text" placeholder="(1200 + 350) * 1,19" autocomplete="off" required></label>
+      <output id="calcResult" for="calcExpression" role="status" hidden></output>
+      <div class="dialog-actions">
+        <button id="calcEvaluate" class="primary" type="submit">Berechnen</button>
+        <button id="calcInsert" type="button" disabled>In Nachricht übernehmen</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="chatActionsDialog" aria-labelledby="chatActionsTitle" aria-describedby="chatActionName">
+    <header class="dialog-head">
+      <h2 id="chatActionsTitle">Chat-Aktionen</h2>
+      <button class="flat icon-button" data-close type="button" aria-label="Chat-Aktionen schließen"><span class="ui-icon" data-icon="close" aria-hidden="true">×</span></button>
+    </header>
+    <div class="dialog-body">
+      <p class="muted" id="chatActionName"></p>
+      <div class="action-list">
+        <button id="chatActionRename" type="button"><span class="ui-icon" data-icon="text" aria-hidden="true">✎</span> Umbenennen</button>
+        <button id="chatActionExport" type="button"><span class="ui-icon" data-icon="file" aria-hidden="true">▤</span> Als Markdown exportieren</button>
+        <button id="chatActionDelete" class="danger" type="button"><span class="ui-icon" data-icon="close" aria-hidden="true">×</span> Chat löschen</button>
+      </div>
+      <form id="chatRenameForm" hidden>
+        <label class="field">Chatname<input id="chatRenameInput" type="text" maxlength="100" required></label>
+        <div class="dialog-actions"><button class="primary" type="submit">Name speichern</button></div>
+      </form>
+    </div>
+  </dialog>
+
+  <dialog id="projectDialog" aria-labelledby="projectTitle">
+    <header class="dialog-head">
+      <h2 id="projectTitle">Projekt zuordnen</h2>
+      <button class="flat icon-button" data-close type="button" aria-label="Projektzuordnung schließen"><span class="ui-icon" data-icon="close" aria-hidden="true">×</span></button>
+    </header>
+    <form id="projectForm" class="dialog-body">
+      <label class="field">Projektname<input id="projectName" type="text" maxlength="100" autocomplete="off" aria-describedby="projectHelp"></label>
+      <p class="muted" id="projectHelp">Ein leerer Name entfernt die Zuordnung.</p>
+      <div class="dialog-actions">
+        <button data-close type="button">Abbrechen</button>
+        <button id="projectSave" class="primary" type="submit">Speichern</button>
+      </div>
+    </form>
+  </dialog>
+
+  <div id="toast" hidden role="status"></div>
 <script type="module">
 import {VERSION,directAnswer} from './math.js';
 import {localModelInfo, localModelStatus, installLocalModel, removeLocalModel, generateLocalReply} from './local-model.js';
@@ -75,7 +300,23 @@ function storeAccess(configuration){
   updateButtons();
 }
 function modelName(){return ({auto:'Automatisch','openai/gpt-oss-20b':'GPT-OSS 20B','openai/gpt-oss-120b':'GPT-OSS 120B'})[state.settings.model]||'Automatisch'}
-function save(){try{localStorage.setItem(key,JSON.stringify(state));return true}catch{toast('Speicher voll oder gesperrt. Bitte Backup exportieren.');return false}}function toast(t){$('toast').textContent=t;$('toast').hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').hidden=true,5000)}function setStatus(t,kind=''){$('status').textContent=t;$('dot').className='dot '+kind}function active(){return state.chats.find(c=>c.id===state.active)}
+function save(){try{localStorage.setItem(key,JSON.stringify(state));return true}catch{toast('Speicher voll oder gesperrt. Bitte Backup exportieren.');return false}}function toast(t){$('toast').textContent=t;$('toast').hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').hidden=true,5000)}function setStatus(text,kind=''){
+  const status=$('status');
+  const activity=$('chatActivity');
+  const label=$('activityLabel');
+  const busy=kind==='busy'&&generating()&&!generation.stopRequested;
+  if(busy){
+    status.removeAttribute('role');
+    activity.hidden=false;
+    if(label.textContent!==text)label.textContent=text;
+  }else{
+    activity.hidden=true;
+    label.textContent='';
+    status.setAttribute('role','status');
+  }
+  if(status.textContent!==text)status.textContent=text;
+  $('dot').className='dot '+kind;
+}function active(){return state.chats.find(c=>c.id===state.active)}
 function newChat(){
   cancelGenerationForNewChat();
   if(recognition){
@@ -104,7 +345,133 @@ function startNewChat(){
   newChat();
   $('prompt').focus();
 }
-function closeSide(){$('sidebar').classList.remove('open');$('overlay').classList.remove('open')}function openSide(){$('sidebar').classList.add('open');$('overlay').classList.add('open')}function mk(tag,text,cls){let n=document.createElement(tag);if(text!=null)n.textContent=text;if(cls)n.className=cls;return n}function action(label,fn,cls='flat small'){let b=mk('button',label,cls);b.onclick=fn;return b}function renderHistory(){let selected=$('filterProject').value, projects=[...new Set(state.chats.map(c=>c.project).filter(Boolean))].sort();$('filterProject').replaceChildren(new Option('Alle Projekte',''),...projects.map(p=>new Option(p,p)));if(projects.includes(selected))$('filterProject').value=selected;let q=$('searchHistory').value.toLowerCase(),list=$('history');list.replaceChildren();for(const c of state.chats){if(selected&&c.project!==selected)continue;if(q&&!`${c.title} ${c.project} ${c.messages.map(m=>m.text).join(' ')}`.toLowerCase().includes(q))continue;let r=mk('div',null,'history-item'+(c.id===state.active?' active':''));let b=action((c.project?'▣ ':'')+c.title,()=>{if(generating())return;state.active=c.id;resetAttachments();renderPending();save();render();closeSide()},'flat');b.title=c.title;let more=action('⋯',()=>{if(generating())return;let op=prompt('1 = Umbenennen, 2 = Löschen, 3 = Als Markdown exportieren');if(op==='1'){let t=prompt('Chatname:',c.title);if(t?.trim()){c.title=t.trim().slice(0,100);save();renderHistory()}}if(op==='2'&&confirm('Diesen Chat löschen?')){state.chats=state.chats.filter(x=>x.id!==c.id);if(state.active===c.id){state.active=state.chats[0]?.id||null;resetAttachments();renderPending()}save();render()}if(op==='3')download(c.title+'.md',c.messages.map(m=>`## ${m.role==='user'?'Du':'HotteAI'}\n\n${m.text}`).join('\n\n'),'text/markdown')});r.append(b,more);list.append(r)}}
+const compactNavigation=matchMedia('(max-width:760px)');
+function closeSide(){
+  const sidebar=$('sidebar');
+  const returnFocus=compactNavigation.matches&&sidebar.contains(document.activeElement);
+  sidebar.classList.remove('open');
+  sidebar.inert=compactNavigation.matches;
+  $('overlay').classList.remove('open');
+  $('menu').setAttribute('aria-expanded','false');
+  if(returnFocus&&!document.querySelector('dialog[open]'))$('menu').focus();
+}
+function openSide(){
+  const sidebar=$('sidebar');
+  sidebar.inert=false;
+  sidebar.classList.add('open');
+  $('overlay').classList.add('open');
+  $('menu').setAttribute('aria-expanded','true');
+  $('newChat').focus();
+}
+function mk(tag,text,cls){
+  const node=document.createElement(tag);
+  if(text!=null)node.textContent=text;
+  if(cls)node.className=cls;
+  return node;
+}
+function action(label,fn,cls='flat small'){
+  const button=mk('button',label,cls);
+  button.type='button';
+  button.onclick=fn;
+  return button;
+}
+function icon(name,glyph){
+  const node=mk('span',glyph,'ui-icon');
+  node.dataset.icon=name;
+  node.setAttribute('aria-hidden','true');
+  return node;
+}
+function renderHistory(){
+  const filter=$('filterProject');
+  const projects=[...new Set(state.chats.map(chat=>chat.project).filter(Boolean))].sort();
+  const selected=projects.includes(filter.value)?filter.value:'';
+  filter.replaceChildren(new Option('Alle Projekte',''),...projects.map(project=>new Option(project,project)));
+  filter.value=selected;
+  const query=$('searchHistory').value.toLowerCase();
+  const list=$('history');
+  list.replaceChildren();
+  for(const chat of state.chats){
+    if(selected&&chat.project!==selected)continue;
+    if(query&&!`${chat.title} ${chat.project} ${chat.messages.map(message=>message.text).join(' ')}`.toLowerCase().includes(query))continue;
+    const isActive=chat.id===state.active;
+    const row=mk('div',null,'history-item'+(isActive?' active':''));
+    const select=action('',()=>{
+      if(generating())return;
+      state.active=chat.id;
+      resetAttachments();
+      renderPending();
+      save();
+      render();
+      closeSide();
+    },'flat history-select');
+    select.title=chat.title;
+    if(isActive)select.setAttribute('aria-current','true');
+    select.append(icon(chat.project?'folder':'text',chat.project?'▣':'≡'),mk('span',chat.title,'history-title'));
+    const more=action('',()=>openChatActions(chat),'flat chat-menu');
+    more.append(icon('more','⋯'));
+    more.dataset.chatId=chat.id;
+    more.setAttribute('aria-label','Aktionen für '+chat.title);
+    more.setAttribute('aria-haspopup','dialog');
+    row.append(select,more);
+    list.append(row);
+  }
+  if(!list.childElementCount)list.append(mk('p',state.chats.length?'Keine passenden Chats.':'Noch keine Chats.','muted history-empty'));
+}
+let chatActionsId=null;
+function selectedChatAction(){return state.chats.find(chat=>chat.id===chatActionsId)}
+function openChatActions(chat){
+  if(generating()||$('chatActionsDialog').open)return;
+  chatActionsId=chat.id;
+  $('chatActionName').textContent=chat.title;
+  $('chatRenameForm').hidden=true;
+  $('chatRenameInput').value=chat.title;
+  $('chatRenameInput').setCustomValidity('');
+  $('chatActionsDialog').showModal();
+}
+$('chatActionRename').onclick=()=>{
+  if(!selectedChatAction())return;
+  $('chatRenameForm').hidden=false;
+  $('chatRenameInput').focus();
+  $('chatRenameInput').select();
+};
+$('chatRenameInput').oninput=event=>event.currentTarget.setCustomValidity('');
+$('chatRenameForm').onsubmit=event=>{
+  event.preventDefault();
+  const chat=selectedChatAction();
+  if(!chat||generating())return;
+  const input=$('chatRenameInput');
+  const name=input.value.trim();
+  if(!name){input.setCustomValidity('Gib einen Chatnamen ein.');input.reportValidity();return}
+  chat.title=name.slice(0,100);
+  save();
+  $('chatActionsDialog').close();
+  renderHistory();
+};
+$('chatActionExport').onclick=()=>{
+  const chat=selectedChatAction();
+  if(!chat||generating())return;
+  download(chat.title+'.md',chat.messages.map(message=>`## ${message.role==='user'?'Du':'HotteAI'}\n\n${message.text}`).join('\n\n'),'text/markdown');
+  $('chatActionsDialog').close();
+};
+$('chatActionDelete').onclick=()=>{
+  const chat=selectedChatAction();
+  if(!chat||generating()||!confirm('Diesen Chat löschen?'))return;
+  state.chats=state.chats.filter(item=>item.id!==chat.id);
+  if(state.active===chat.id){
+    state.active=state.chats[0]?.id||null;
+    resetAttachments();
+    renderPending();
+  }
+  $('chatActionsDialog').close();
+  save();
+  render();
+};
+$('chatActionsDialog').addEventListener('close',()=>{
+  const previous=chatActionsId;
+  chatActionsId=null;
+  const trigger=[...$('history').querySelectorAll('.chat-menu')].find(button=>button.dataset.chatId===previous);
+  (trigger||$('newChat')).focus();
+});
 function copy(t){if(navigator.clipboard?.writeText)navigator.clipboard.writeText(t).then(()=>toast('Kopiert')).catch(()=>fallback());else fallback();function fallback(){let a=mk('textarea');a.value=t;document.body.append(a);a.select();try{document.execCommand('copy');toast('Kopiert')}catch{toast('Kopieren nicht verfügbar')}a.remove()}}function markdownPlain(node,text){node.replaceChildren();const parts=text.split(/(```[\s\S]*?(?:```|$))/g);for(let part of parts){if(part.startsWith('```')){let raw=part.slice(3).replace(/```$/,'');let i=raw.indexOf('\n');let code=i>=0?raw.slice(i+1):raw;let pre=mk('pre');pre.append(action('Code kopieren',()=>copy(code)),mk('code',code));node.append(pre);continue}let lines=part.split('\n');lines.forEach((line,i)=>{let h=line.match(/^(#{1,4})\s+(.*)$/);let p=h?mk('h'+Math.min(h[1].length,3)):mk('span');let chunks=(h?h[2]:line).split(/(\*\*[^*]+\*\*|`[^`]+`|https?:\/\/[^\s<>]+)/g);for(let s of chunks){if(s.startsWith('**')&&s.endsWith('**'))p.append(mk('strong',s.slice(2,-2)));else if(s.startsWith('`')&&s.endsWith('`'))p.append(mk('code',s.slice(1,-1)));else if(/^https?:\/\//.test(s)){let a=mk('a',s);a.href=s;a.target='_blank';a.rel='noopener noreferrer';p.append(a)}else p.append(document.createTextNode(s))}node.append(p);if(!h&&i<lines.length-1)node.append(document.createTextNode('\n'))})}}
 function cells(line){
   const source=line.trim();
@@ -164,7 +531,60 @@ function toolDetails(message){
   return responseDetails('Werkzeuge & Qualitätsprüfung',...results,...notes);
 }
 function messageNode(m,index,c){let wrap=mk('article',null,'msg '+m.role);wrap.dataset.mid=m.id;if(m.role==='user'){wrap.append(mk('div',m.text,'bubble'));for(let f of m.files||[])wrap.append(mk('span','▤ '+f.name,'filetag'));if(m.imageName)wrap.append(mk('span','Bild: '+m.imageName,'filetag'));if(m.research)wrap.append(mk('span','Web-Recherche','muted'));if(m.deep)wrap.append(mk('span','Ausführlich','muted'))}else{wrap.append(mk('div','◉ HotteAI','message-head'));let body=mk('div',null,'answer');markdown(body,continuationDraft(m));wrap.append(body);if(m.sources?.length){const details=sourceDetails(m.sources);if(details)wrap.append(details)}if(m.calculations?.length||m.notes?.length)wrap.append(toolDetails(m));if(m.error)wrap.append(mk('div',m.error,'notice'))}let a=mk('div',null,'actions');a.append(action('Kopieren',()=>copy(m.text)));if(m.role==='assistant'){a.append(action('Vorlesen',()=>speak(m.text)),action('Merken',()=>{if(m.text.trim()){state.memories.push({id:uid(),text:m.text.slice(0,1500)});save();toast('Im Gedächtnis gespeichert')}}));a.append(action('Word',()=>exportWord(c.title,m.text)),action('Excel',()=>exportExcel(c.title,m.text)),action('PDF / Drucken',()=>printAnswer(c.title,m.text)));if(index===c.messages.length-1&&!c.messages[index-1]?.imageName){if(generation?.output!==m&&(m.incomplete||m.error?.includes('Antwortlimit')))a.append(action(m.text||m.cloudRetry?'Fortsetzen':'Erneut versuchen',()=>generate(c,m)));a.append(action('↻ Neu',()=>{if(generating()||!confirm('Letzte Antwort neu erstellen?'))return;c.messages.pop();save();generate(c)}))}}else if(!m.imageName)a.append(action('Bearbeiten',()=>{if(generating())return;let t=prompt('Nachricht bearbeiten (erstellt einen neuen Gesprächszweig ab hier):',m.text);if(t?.trim()){let branch={...c,id:uid(),title:c.title+' (Variante)',created:Date.now(),messages:structuredClone(c.messages.slice(0,index+1))};branch.messages[index].text=t.trim();state.chats.unshift(branch);state.active=branch.id;resetAttachments();renderPending();save();generate(branch)}}));wrap.append(a);return wrap}
-function render(){renderHistory();let c=active(),root=$('messages');root.replaceChildren();$('projectBtn').textContent=c?.project||'Projekt';if(!c||!c.messages.length){let w=mk('div',null,'welcome');w.append(mk('h1','Was machen wir heute?'),mk('p','Beginne ein neues Gespräch.'));let g=mk('div',null,'suggestions');for(let [h,p] of [['Etwas erklären','Erkläre mir ein schwieriges Thema einfach und mit Beispielen.'],['Einen Plan erstellen','Erstelle mir einen strukturierten Wochenplan.'],['Text schreiben','Hilf mir, einen professionellen Brief zu schreiben.'],['Technik & Ideen','Hilf mir bei einer technischen Fehlersuche.']]){let b=action('',()=>{$('prompt').value=p;$('prompt').focus()});b.append(mk('strong',h),mk('span',p,'muted'));g.append(b)}w.append(g);if(localOnly()&&modelStatus?.state!=='installed')w.append(action('Lokales Modell einrichten',openSettings,'primary'));else if(!localOnly()&&!ready())w.append(action('Cloud verbinden',openSettings,'primary'));root.append(w)}else c.messages.forEach((m,i)=>root.append(messageNode(m,i,c)));root.scrollTop=root.scrollHeight;updateButtons()}
+const suggestions=[
+  ['spark','✦','Etwas verstehen','Eine Idee mit einem Beispiel erklärt.','Erkläre mir dieses Thema einfach und mit einem konkreten Beispiel: '],
+  ['list','≡','Einen Plan erstellen','Ziele in überschaubare Schritte teilen.','Erstelle einen konkreten Plan mit nächsten Schritten für dieses Ziel: '],
+  ['text','✎','Einen Text schreiben','Eine E-Mail oder einen Entwurf formulieren.','Hilf mir, eine klare, professionelle E-Mail zu diesem Anliegen zu schreiben: '],
+  ['calculator','±','Genau ausrechnen','Ein Ergebnis mit dem Rechner prüfen.','!rechnen (1200 + 350) * 1,19']
+];
+function welcomeNode(){
+  const welcome=mk('section',null,'welcome');
+  const copy=mk('div',null,'welcome-copy');
+  const title=mk('h1','Was machen wir ');
+  title.append(mk('em','heute?'));
+  copy.append(title);
+  if(localOnly()&&modelStatus?.state!=='installed'){
+    copy.append(action('Lokales Modell einrichten',openSettings,'primary welcome-action'));
+  }else if(!localOnly()&&!ready()){
+    copy.append(action('Cloud verbinden',openSettings,'primary welcome-action'));
+  }
+  const art=mk('div',null,'welcome-art');
+  art.setAttribute('aria-hidden','true');
+  const cards=mk('div',null,'suggestions');
+  for(const [name,glyph,heading,description,prompt] of suggestions){
+    const card=action('',()=>{
+      const input=$('prompt');
+      input.value=prompt;
+      input.focus();
+      input.setSelectionRange(prompt.length,prompt.length);
+    },'suggestion-card');
+    const mark=icon(name,glyph);
+    mark.classList.add('suggestion-icon');
+    const text=mk('span',null,'suggestion-text');
+    text.append(mk('strong',heading),mk('span',description,'muted'));
+    card.append(mark,text);
+    cards.append(card);
+  }
+  welcome.append(copy,art,cards);
+  return welcome;
+}
+function render(){
+  renderHistory();
+  const chat=active();
+  const root=$('messages');
+  root.replaceChildren();
+  $('projectBtnText').textContent=chat?.project||'Projekt';
+  if(!chat?.messages.length)root.append(welcomeNode());
+  else chat.messages.forEach((message,index)=>{
+    const pending=generation?.output===message&&!message.text?.trim();
+    if(pending&&!message.sources?.length&&!message.calculations?.length&&!message.notes?.length)return;
+    const node=messageNode(message,index,chat);
+    if(pending)node.classList.add('pending-answer');
+    root.append(node);
+  });
+  root.scrollTop=chat?.messages.length?root.scrollHeight:0;
+  updateButtons();
+}
 function updateButtons(){
   const blocked=generating()||loading||Boolean(modelInstall);
   $('send').disabled=blocked||imagePreparing;
@@ -179,7 +599,7 @@ function updateButtons(){
   $('localModelProgress').hidden=!modelInstall;
   $('imageAttach').disabled=localOnly();
   $('voice').disabled=localOnly();
-  $('modelLabel').textContent='HotteAI '+VERSION+' · '+(localOnly()?'Lokal':modelName())+' ▾';
+  $('modelLabelText').textContent='HotteAI '+VERSION+' · '+(localOnly()?'Lokal':modelName());
   $('modeFooter').textContent=(localOnly()?'KI auf diesem Gerät':'Cloud-KI')+' · Antworten können Fehler enthalten.';
 }
 function resetAttachments(){
@@ -781,6 +1201,13 @@ function saveCloudCheckpoint(request,data,body,configuration){
     request.output.cloudRetry={url:configuration.url,checkpoint:data.checkpoint,body:resumeBody};
   }
   save();
+  if(!request.controller.signal.aborted){
+    if(Array.isArray(data?.calculations)&&data.calculations.length){
+      setStatus('Rechenwerkzeug hat Ergebnisse geliefert …','busy');
+    }else if(Array.isArray(data?.sources)&&data.sources.length){
+      setStatus('Quellen gefunden …','busy');
+    }
+  }
   render();
 }
 function stopGeneration(){
@@ -1469,9 +1896,63 @@ function calculate(input){
   return remainder===0n?approximation:n+'/'+d+' (≈ '+approximation+')';
 }
 
-$('calcOpen').onclick=()=>{let q=prompt('Rechnung eingeben, z. B. (1200+350)*1,19');if(q===null)return;try{let result=calculate(q);let ans=q+(result.startsWith('≈')?' ':' = ')+result;toast(ans);if(confirm(ans+'\n\nErgebnis in deine Nachricht übernehmen?'))$('prompt').value+=($('prompt').value?'\n':'')+ans}catch(e){toast(e.message)}};
+let calculatorResult='';
+function resetCalculatorResult(){
+  calculatorResult='';
+  const result=$('calcResult');
+  result.textContent='';
+  result.hidden=true;
+  result.classList.remove('notice');
+  $('calcInsert').disabled=true;
+}
+$('calcOpen').onclick=()=>{
+  const dialog=$('calculatorDialog');
+  if(dialog.open)return;
+  $('calcExpression').value='';
+  resetCalculatorResult();
+  dialog.showModal();
+  $('calcExpression').focus();
+};
+$('calcExpression').oninput=resetCalculatorResult;
+$('calcForm').onsubmit=event=>{
+  event.preventDefault();
+  const expression=$('calcExpression').value.trim();
+  const result=$('calcResult');
+  try{
+    const value=calculate(expression);
+    calculatorResult=expression+(value.startsWith('≈')?' ':' = ')+value;
+    result.textContent=calculatorResult;
+    result.classList.remove('notice');
+    $('calcInsert').disabled=false;
+  }catch(error){
+    calculatorResult='';
+    result.textContent=error.message;
+    result.classList.add('notice');
+    $('calcInsert').disabled=true;
+  }
+  result.hidden=false;
+};
+$('calcInsert').onclick=()=>{
+  if(!calculatorResult)return;
+  const prompt=$('prompt');
+  prompt.value+=(prompt.value?'\n':'')+calculatorResult;
+  $('calculatorDialog').close();
+  prompt.focus();
+};
 
-$('menu').onclick=openSide;
+$('menu').onclick=()=>{
+  if($('sidebar').classList.contains('open'))closeSide();
+  else openSide();
+};
+$('appVersion').textContent='Version '+VERSION;
+compactNavigation.addEventListener('change',closeSide);
+closeSide();
+window.addEventListener('keydown',event=>{
+  if(event.key==='Escape'&&$('sidebar').classList.contains('open')&&!document.querySelector('dialog[open]')){
+    closeSide();
+    $('menu').focus();
+  }
+});
 $('overlay').onclick=closeSide;
 $('newChat').onclick=startNewChat;
 $('newChatHeader').onclick=startNewChat;
@@ -1524,10 +2005,23 @@ $('unloadModel').onclick=()=>{
   render();
 };
 $('projectBtn').onclick=()=>{
+  const dialog=$('projectDialog');
+  if(generating()||dialog.open)return;
+  const input=$('projectName');
+  input.value=active()?.project||'';
+  dialog.showModal();
+  input.focus();
+  input.select();
+};
+$('projectForm').onsubmit=event=>{
+  event.preventDefault();
   if(generating())return;
+  const project=$('projectName').value.trim().slice(0,100);
+  $('projectDialog').close();
   const chat=active()||newChat();
-  const project=prompt('Projektname (leer = kein Projekt)',chat.project);
-  if(project!==null){chat.project=project.trim().slice(0,100);save();render()}
+  chat.project=project;
+  save();
+  render();
 };
 $('research').onclick=()=>{
   if(localOnly())return;
