@@ -6,6 +6,7 @@ import json
 import os
 import re
 import shutil
+import tempfile
 import threading
 import unittest
 import zipfile
@@ -368,6 +369,17 @@ class BrowserRegression(unittest.TestCase):
         expect(self.page.locator('#providerInfo')).to_contain_text('Cerebras')
         self.assertTrue(self.chat_requests()[0]['allowProviderFallback'])
 
+    def test_chat_context_distinguishes_document_upload_from_project_import(self):
+        self.open()
+        self.send('Wie viele Dateien kann ich hochladen und kann ich ein Projekt-ZIP öffnen?')
+        expect(self.page.locator('#messages')).to_contain_text(ANSWER['text'])
+        system = self.chat_requests()[0]['messages'][0]
+        self.assertEqual(system['role'], 'system')
+        for description in ('3 Dokumente pro Nachricht mit je 20 MiB', 'begrenzte Textauszüge',
+                            'Programmieren → Lokales Projekt', 'Projekt-ZIP samt Unterordnern',
+                            'am Entwicklungs-Worker konfigurierte Repository'):
+            self.assertIn(description, system['content'])
+
     def test_chat_context_describes_existing_voice_controls(self):
         private_voice = 'device-voice-fixture-uri'
         persona = 'Bevorzugte Persönlichkeit. ' * 45
@@ -613,6 +625,137 @@ class BrowserRegression(unittest.TestCase):
         })
         expect(self.page.locator('#toast')).to_contain_text(re.compile(r'PDF|offline|lokal', re.I))
         self.assertFalse(self.chat_requests())
+
+    def open_local_projects(self):
+        menu = self.page.locator('#menu')
+        if menu.is_visible() and menu.get_attribute('aria-expanded') == 'false':
+            menu.click()
+        self.page.get_by_role('button', name='Programmieren').click()
+        self.page.locator('#devModeLocal').click()
+
+    def local_project_requests(self):
+        calls = []
+
+        def watch(request):
+            url = urlparse(request.url)
+            if url.path.startswith('/api/dev') or request.url.startswith(WORKER + '/'):
+                calls.append((request.method, url.path))
+
+        self.page.on('request', watch)
+        return calls
+
+    def test_import_local_project_zip_with_sixty_folders_edit_and_export(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            source = Path(temporary) / 'Werkstatt.zip'
+            folders = [f'Ordner-{number:02}' for number in range(60)]
+            text_files = {
+                f'{name}/index.js': f'export const moduleIdentifier = "module-{number:02}";\n'.encode()
+                for number, name in enumerate(folders[:-1])
+            }
+            text_files['Ordner-58/Grüße/Überblick.md'] = 'Inhalt für die Werkstatt.\n'.encode()
+            binary_path = 'Ordner-58/Grüße/Material.bin'
+            binary = bytes(range(256)) + b'\x00\xff'
+            empty = 'Ordner-59/'
+            with zipfile.ZipFile(source, 'w', compression=zipfile.ZIP_DEFLATED) as archive:
+                for path, content in text_files.items():
+                    archive.writestr(path, content)
+                archive.writestr(empty, b'')
+                archive.writestr(binary_path, binary, compress_type=zipfile.ZIP_STORED)
+
+            calls = self.local_project_requests()
+            self.open(access=False)
+            self.open_local_projects()
+            with self.page.expect_file_chooser() as picker:
+                self.page.locator('#devProjectZipOpen').click()
+            picker.value.set_files(source)
+            expect(self.page.locator('#devJobTitle')).to_have_text('Werkstatt', timeout=15000)
+            selected = self.page.locator('#devProjects').input_value()
+            self.assertTrue(selected)
+            expect(self.page.locator('#devTree details[data-folder]')).to_have_count(61)
+            tree_folders = self.page.locator('#devTree details[data-folder]').evaluate_all(
+                "nodes => nodes.map(node => node.dataset.folder).filter(path => !path.includes('/')).sort()"
+            )
+            self.assertEqual(tree_folders, folders)
+            expect(self.page.locator('#devTree details[data-folder="Ordner-59"] > summary')).to_be_visible()
+
+            changed_path = 'Ordner-13/index.js'
+            same_name_path = 'Ordner-14/index.js'
+            self.page.locator('#devTree details[data-folder="Ordner-13"] > summary').click()
+            self.page.locator(f'#devTree button[data-path="{changed_path}"]').click()
+            editor = self.page.locator('#devCode')
+            expect(editor).to_have_value(text_files[changed_path].decode())
+            expect(self.page.locator('#devHighlight .dev-token-keyword').first).to_have_text('export')
+            changed = 'export const uniqueLocalNeedle = "Änderung nur in diesem Modul";\n'
+            editor.fill(changed)
+            self.page.locator('#devSave').click()
+            expect(self.page.locator('#devNotice')).to_have_text('Datei gespeichert.')
+
+            self.page.locator('#devTree details[data-folder="Ordner-14"] > summary').click()
+            self.page.locator(f'#devTree button[data-path="{same_name_path}"]').click()
+            expect(editor).to_have_value(text_files[same_name_path].decode())
+            self.page.locator('#devQuery').fill('uniqueLocalNeedle')
+            self.page.locator('#devSearch').get_by_role('button', name='Suchen').click()
+            result = self.page.locator('#devSearchResults').get_by_role('button')
+            expect(result).to_have_count(1)
+            expect(result).to_contain_text(changed_path)
+            result.click()
+            expect(editor).to_have_value(changed)
+
+            second = Path(temporary) / 'Ergänzung.zip'
+            with zipfile.ZipFile(second, 'w') as archive:
+                archive.writestr('Notizen.md', 'Ein zweites Projekt.')
+            with self.page.expect_file_chooser() as picker:
+                self.page.locator('#devProjectZipOpen').click()
+            picker.value.set_files(second)
+            expect(self.page.locator('#devJobTitle')).to_have_text('Ergänzung')
+            self.assertNotEqual(self.page.locator('#devProjects').input_value(), selected)
+            self.page.locator('#devProjects').select_option(selected)
+            expect(self.page.locator('#devJobTitle')).to_have_text('Werkstatt')
+
+            self.page.reload()
+            self.open_local_projects()
+            expect(self.page.locator('#devProjects')).to_have_value(selected)
+            expect(self.page.locator('#devJobTitle')).to_have_text('Werkstatt')
+            folder = self.page.locator('#devTree details[data-folder="Ordner-13"]')
+            if not folder.evaluate('node => node.open'):
+                folder.locator('summary').click()
+            self.page.locator(f'#devTree button[data-path="{changed_path}"]').click()
+            expect(editor).to_have_value(changed)
+
+            with self.page.expect_download() as downloaded:
+                self.page.locator('#devLocalZip').click()
+            download = downloaded.value
+            self.assertEqual(download.suggested_filename, 'Werkstatt.zip')
+            expected_members = {**text_files, changed_path: changed.encode(), binary_path: binary}
+            with zipfile.ZipFile(download.path()) as exported:
+                self.assertIsNone(exported.testzip())
+                self.assertIn(empty, exported.namelist())
+                self.assertEqual({entry.filename: exported.read(entry) for entry in exported.infolist() if not entry.is_dir()},
+                                 expected_members)
+            self.assertEqual(calls, [])
+            self.assertEqual(self.requests, [])
+
+    def test_import_local_project_from_directory_picker(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            source = Path(temporary) / 'Projektbaum'
+            for number in range(60):
+                folder = source / f'Modul-{number:02}'
+                folder.mkdir(parents=True)
+                (folder / 'Datei.js').write_text(f'export const modul = {number};\n', encoding='utf-8')
+
+            calls = self.local_project_requests()
+            self.open(access=False)
+            self.open_local_projects()
+            with self.page.expect_file_chooser() as picker:
+                self.page.locator('#devFolderOpen').click()
+            picker.value.set_files(source)
+            expect(self.page.locator('#devJobTitle')).to_have_text('Projektbaum', timeout=15000)
+            expect(self.page.locator('#devTree details[data-folder]')).to_have_count(60)
+            self.page.locator('#devTree details[data-folder="Modul-59"] > summary').click()
+            self.page.locator('#devTree button[data-path="Modul-59/Datei.js"]').click()
+            expect(self.page.locator('#devCode')).to_have_value('export const modul = 59;\n')
+            self.assertEqual(calls, [])
+            self.assertEqual(self.requests, [])
 
     def test_development_workspace_uses_dedicated_worker(self):
         dev_token = 'fake-development-browser-access'

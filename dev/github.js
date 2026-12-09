@@ -114,13 +114,42 @@ export class GitHub {
   constructor(env) {
     this.repo = env.DEV_GITHUB_REPO || 'tonikausbrbannerh-ops/Hottttte';
     this.baseBranch = env.DEV_BASE_BRANCH || 'main';
-    this.token = env.DEV_GITHUB_TOKEN;
+    this.token = typeof env.DEV_GITHUB_TOKEN === 'string' ? env.DEV_GITHUB_TOKEN.trim() : '';
     this.freeActions = env.DEV_ACTIONS_FREE_ONLY === 'true';
     if (!/^[\w.-]+\/[\w.-]+$/.test(this.repo) || this.repo.split('/').some(part => /^\.{1,2}$/.test(part)) ||
         !/^[\w.-]+(?:\/[\w.-]+)*$/.test(this.baseBranch) || this.baseBranch.split('/').some(part => /^\.{1,2}$/.test(part)) ||
         this.baseBranch.startsWith('hotteai-dev/')) {
       throw new GitHubError('GitHub-Repository oder Basisbranch ist ungültig konfiguriert.', 503);
     }
+  }
+
+  repository() {
+    return { name: this.repo, url: `https://github.com/${this.repo}`, branch: this.baseBranch, configured: Boolean(this.token) };
+  }
+
+  async verifyRepository() {
+    let sha;
+    try {
+      sha = await this.ref(`heads/${this.baseBranch}`);
+    } catch (error) {
+      if (error.status === 401) {
+        throw new GitHubError('GitHub hat den Worker-Schlüssel abgelehnt. Prüfe DEV_GITHUB_TOKEN in Cloudflare.', 502);
+      }
+      if (error.status === 403 && !error.transient) {
+        throw new GitHubError('GitHub hat den Lesezugriff verweigert. Prüfe die Repository-Freigabe und die Berechtigungen des Worker-Schlüssels.', 502);
+      }
+      if (error.status === 429 || (error.status === 403 && error.transient)) {
+        throw new GitHubError('GitHub hat das Anfragelimit erreicht. Versuche es später erneut.', 503);
+      }
+      throw error;
+    }
+    if (!sha) {
+      throw new GitHubError('GitHub-Repository oder Basisbranch konnte nicht gelesen werden. Prüfe die Adresse, den Branch und die Repository-Freigabe.', 502);
+    }
+    if (typeof sha !== 'string' || !SHA.test(sha)) {
+      throw new GitHubError('GitHub lieferte eine ungültige Revision für den Basisbranch.', 502);
+    }
+    return { ...this.repository(), sha };
   }
 
   async request(path, { method = 'GET', body, allow = [], accept = 'application/vnd.github+json', raw = false, redirect = 'error' } = {}) {

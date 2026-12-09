@@ -1,4 +1,4 @@
-# HotteAI 4.1.0 · Self-Development Edition
+# HotteAI 4.2.0 · Self-Development Edition
 
 HotteAI ist eine deutschsprachige Web-App für GitHub Pages. Chats, Projekte, Einstellungen und Gedächtnis liegen im Browser. Der Cloud-Modus nutzt einen geschützten Cloudflare Worker. Im Gerätemodus läuft die Text-KI direkt im Browser.
 
@@ -18,9 +18,9 @@ Auf einem neuen Gerät öffnest du **Einstellungen & Modelle**, gibst einmalig d
 
 ## Bestehende Installation aktualisieren
 
-1. Veröffentliche den Inhalt von `dist/pages/` am bestehenden GitHub-Pages-Pfad. Bei der Veröffentlichung direkt aus dem Repository liegen die App-Dateien im Stammverzeichnis. Der Service Worker lädt die neue Version beim nächsten Online-Besuch. Öffne die App anschließend erneut, falls noch die vorherige Version angezeigt wird. Im Kopfbereich sollte **HotteAI 4.1.0** stehen.
+1. Veröffentliche den vollständigen Inhalt von `dist/pages/` am bestehenden GitHub-Pages-Pfad. Bei der Veröffentlichung direkt aus dem Repository liegen die App-Dateien im Stammverzeichnis. Behalte Unterordner und Pfade bei, insbesondere `speech-samples/thorsten.mp3` und `speech-samples/mls.mp3`. Beide Dateien gehören zum Offline-Paket. Wenn sie bei einem früheren Upload ausgelassen wurden, ergänzt die vollständige Veröffentlichung die Hörproben. Der Service Worker lädt die neue Version beim nächsten Online-Besuch. Öffne die App anschließend erneut, falls noch die vorherige Version angezeigt wird. Im Kopfbereich sollte **HotteAI 4.2.0** stehen.
 2. Lass den mit GitHub verbundenen Cloudflare Worker aus demselben freigegebenen Commit bauen. Für eine manuelle Veröffentlichung bündelt `npx wrangler deploy --config wrangler.json` die Module für `hotteai-05d1`. `keep_vars` erhält die vorhandenen Dashboard-Variablen. Verwende `APP_TOKEN`, Anbieter-Secrets und den bisherigen erlaubten Ursprung weiter.
-3. Der Verbindungstest unter **Einstellungen & Modelle** zeigt **Server 4.1.0** an, sobald die neue Chat-Version aktiv ist. Der Programmierbereich wird separat eingerichtet.
+3. Der Verbindungstest unter **Einstellungen & Modelle** zeigt **Server 4.2.0** an, sobald die neue Chat-Version aktiv ist. Lokale Projekte kannst du sofort im Programmierbereich öffnen. Für die GitHub-Entwicklung richtest du den separaten Entwicklungs-Worker ein.
 
 Chat-Backups enthalten Chats und Gedächtnis. Die Anbieter-Schlüssel bleiben im Worker. Der private Zugangscode wird separat vom Chat-Backup gespeichert. Backups gehören in einen privaten Speicher.
 
@@ -34,17 +34,27 @@ npm test
 npm run release
 ```
 
-`npm run build` legt die gebündelten Worker unter `dist/worker/` ab und führt ausschließlich Wrangler-Probeläufe aus. `npm run release` erzeugt `dist/HotteAI-4.1.0.zip`. Für die lokale Vorschau startet `npm start` den Pages-Ordner auf Port 3000. `npm run dev:chat` startet den Chat-Worker auf Port 8787 und `npm run dev` den Entwicklungs-Worker auf Port 8788.
+`npm run build` legt die gebündelten Worker unter `dist/worker/` ab und führt ausschließlich Wrangler-Probeläufe aus. `npm run release` erzeugt `dist/HotteAI-4.2.0.zip`. Für die lokale Vorschau startet `npm start` den Pages-Ordner auf Port 3000. `npm run dev:chat` startet den Chat-Worker auf Port 8787 und `npm run dev` den Entwicklungs-Worker auf Port 8788.
 
-## Programmierbereich einrichten
+## Ganzes Softwareprojekt öffnen
+
+Wähle **Programmieren → Lokales Projekt → Ordner öffnen**, um ein Projekt mitsamt Unterordnern zu übernehmen. Wähle dafür den gemeinsamen Projektordner, der beispielsweise alle 60 Unterordner enthält. Auf dem iPhone kannst du den Projektordner in der App **Dateien** gedrückt halten, **Komprimieren** wählen und die erzeugte Datei über **Projekt-ZIP öffnen** in HotteAI auswählen.
+
+HotteAI übernimmt die Projektdateien mit ihren relativen Pfaden und speichert sie im Browserprofil. Der Dateibaum zeigt auch leere Ordner, wenn sie im ZIP als eigene Einträge enthalten sind. Öffne UTF-8-Textdateien bis 1 MiB im Editor. Du kannst nach Dateinamen oder im Quelltext suchen. Die Quelltextsuche liest bis zu 20 MiB der geeigneten Dateien. Mit **Projekt-ZIP exportieren** lädst du den bearbeiteten Stand herunter.
+
+Beim nächsten Besuch findest du den Stand unter **Gespeicherte Projekte**. Die importierten Daten bleiben auf dem Gerät. Der verfügbare Browserspeicher hängt vom Gerät ab.
+
+Ein Import unterstützt bis zu 20.000 Datei- und Ordnereinträge, 64 MiB je Datei und insgesamt 512 MiB Dateidaten. ZIP-Dateien dürfen einschließlich Metadaten bis zu 576 MiB groß sein. Das zentrale ZIP-Verzeichnis darf bis zu 64 MiB umfassen. HotteAI öffnet reguläre ZIP32-Dateien mit gespeicherten oder Deflate-komprimierten Einträgen. Dateipfade dürfen bis zu 1.024 UTF-8-Bytes und 64 Ebenen lang sein.
+
+## GitHub-Entwicklung einrichten
 
 Der Entwicklungs-Worker verwendet seine eigene Konfiguration `wrangler.dev.json` und sein eigenes Durable Object `DEV_JOBS`. Die Chat-Seite übergibt Chatverläufe, Gedächtnis und Chat-Zugangscode weiterhin nur an die jeweiligen Chat-Funktionen. Entwicklungsaufträge und ausgewählte Repository-Dateien werden an die freigegebenen Coding-Anbieter gesendet. Prüfe deren Bedingungen bevor du private Quellen einbindest. Beim kostenlosen Gemini-Tarif kann Google Anfragen zur Produktverbesserung verwenden. [Gemini API – Preise](https://ai.google.dev/gemini-api/docs/pricing)
 
 1. Richte GitHub Actions im Zielrepository ein. Der Workflow `.github/workflows/hotteai-dev-tests.yml` muss zuerst auf dem geschützten Basisbranch und auf dem Standardbranch vorliegen. Verwende GitHub-gehostete Linux-Runner. Bestätige das kostenlose Actions-Kontingent und deaktiviere Ausgaben darüber hinaus, bevor du `DEV_ACTIONS_FREE_ONLY=true` setzt.
 2. Schütze den Basisbranch `main` mit verpflichtender Pull-Request-Prüfung, aktuellem Branch und dem erforderlichen Status `hotteai/isolated-tests`. Wende die Regeln auf Administratoren und den Entwicklungszugang an. Erlaube automatische Pages- und Worker-Deployments ausschließlich aus freigegebenen Commits des Produktionsbranches. Deaktiviere Vorschau-Deployments der Entwicklungsbranches sowie andere Automatiken, die auf diesen Branches Code mit produktiven Secrets ausführen würden.
-3. Erstelle ein fein abgestuftes GitHub-Token ausschließlich für das HotteAI-Repository. Es benötigt **Contents**, **Pull requests**, **Actions** und **Commit statuses** mit Lese- und Schreibzugriff. Lass Workflow- und Admin-Schreibrechte deaktiviert. Hinterlege das Token ausschließlich als Secret `DEV_GITHUB_TOKEN` des Entwicklungs-Workers. `DEV_ACCESS_TOKEN` ist ein unabhängiger langer zufälliger Zugangscode für den Programmierbereich.
-4. Trage die erlaubte Adresse der App als Origin ohne Pfad in `DEV_FRONTEND_ORIGIN` ein. Die vorhandene GitHub-Pages-Origin ist `https://tonikausbrbannerh-ops.github.io`. Für ein eigenes Repository und einen anderen geschützten Branch konfiguriere `DEV_GITHUB_REPO` als `eigentümer/repository` und `DEV_BASE_BRANCH` als Branchname. Für lokale Tests nutze eine getrennte Konfiguration mit `http://localhost:3000` und einem Testrepository.
-5. Richte mindestens einen freigegebenen Coding-Anbieter ein. Veröffentliche den Entwicklungs-Worker. Öffne **Programmieren**, trage die Adresse unter **Entwicklungs-Worker** und das separate Kennwort unter **Entwicklungs-Zugangscode** ein und wähle **Verbinden**. Die App merkt sich die Adresse. Der Code bleibt bis zum Neuladen oder Trennen im Arbeitsspeicher der Seite.
+3. Erstelle ein fein abgestuftes GitHub-Token ausschließlich für das konfigurierte Projekt-Repository. Es benötigt **Contents**, **Pull requests**, **Actions** und **Commit statuses** mit Lese- und Schreibzugriff. Lass Workflow- und Admin-Schreibrechte deaktiviert. Hinterlege das Token ausschließlich als Secret `DEV_GITHUB_TOKEN` des Entwicklungs-Workers. `DEV_ACCESS_TOKEN` ist ein unabhängiger langer zufälliger Zugangscode für den Programmierbereich.
+4. Trage die erlaubte Adresse der App als Origin ohne Pfad in `DEV_FRONTEND_ORIGIN` ein. Die vorhandene GitHub-Pages-Origin ist `https://tonikausbrbannerh-ops.github.io`. Für ein eigenes Repository setze `DEV_GITHUB_REPO=OWNER/REPO` und `DEV_BASE_BRANCH` auf den geschützten Basisbranch. Für lokale Tests nutze eine getrennte Konfiguration mit `http://localhost:3000` und einem Testrepository.
+5. Richte mindestens einen freigegebenen Coding-Anbieter ein. Veröffentliche den Entwicklungs-Worker. Öffne **Programmieren → GitHub**, trage die Adresse unter **Entwicklungs-Worker** und das separate Kennwort unter **Entwicklungs-Zugangscode** ein und wähle **Verbinden**. Das Fenster zeigt das konfigurierte Repository und den Basisbranch. Mit **GitHub-Zugang prüfen** liest der Worker eine Referenz des Basisbranches. Die App merkt sich die Adresse. Der Code bleibt bis zum Neuladen oder Trennen im Arbeitsspeicher der Seite.
 
 Melde dich für diese einmalige Einrichtung mit `npx wrangler login` an. Freigaben und andere öffentliche Variablen kannst du unter `vars` in `wrangler.dev.json` oder in den Cloudflare-Einstellungen des Entwicklungs-Workers setzen. Ein neuer Entwicklungs-Worker kann nach `npm run deploy:dev` seine Secrets erhalten. Ohne die Secrets und Freigaben bleiben Entwicklung und Tests gesperrt.
 

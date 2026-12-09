@@ -96,6 +96,12 @@ function fixture({outcomes = ['passed'], quotaOnce = false, skipFile = false} = 
   const base = snapshot('main', baseline);
   const testRuns = new Map();
   class GitHubClass {
+    repo = 'test/repo';
+
+    repository() {
+      return {name: this.repo, url: 'https://github.com/test/repo', branch: base.branch, configured: true};
+    }
+
     async snapshot(ref) {
       const result = snapshots.get(branches.get(ref || 'main') || ref);
       assert.ok(result, `unknown GitHub fixture revision ${ref}`);
@@ -262,6 +268,66 @@ test('development API enforces a separate bearer and exact origin before reachin
   assert.equal(response.headers.get('Access-Control-Allow-Origin'), origin);
   assert.match(response.headers.get('Cache-Control') || '', /no-store/);
   assert.equal(forwarded, 1);
+});
+
+test('repository metadata is offline and explicit verification only reads the configured GitHub ref', async ({mock}) => {
+  const repository = {name: 'account/project', url: 'https://github.com/account/project', branch: 'release/stable', configured: true};
+  const head = sha(123);
+  const upstream = mock.method(globalThis, 'fetch', async (url, options) => {
+    assert.equal(url, 'https://api.github.com/repos/account/project/git/ref/heads/release/stable');
+    assert.equal(options.method, 'GET');
+    assert.equal(options.headers.Authorization, `Bearer ${githubToken}`);
+    return Response.json({object: {type: 'commit', sha: head}, privateField: githubToken});
+  });
+  const storage = new MemoryStorage();
+  const env = {
+    DEV_ACCESS_TOKEN: token, DEV_GITHUB_TOKEN: githubToken, DEV_FRONTEND_ORIGIN: origin,
+    DEV_GITHUB_REPO: repository.name, DEV_BASE_BRANCH: repository.branch,
+    DEV_JOBS: {idFromName: name => name, get: () => jobs}
+  };
+  const jobs = new DevelopmentJobs({storage}, env);
+  const metadata = await worker.fetch(request(root), env);
+  assert.deepEqual(await metadata.json(), {jobs: [], repository});
+  assert.equal((await worker.fetch(request(root + '/repository', {accessToken: null}), env)).status, 401);
+  assert.equal((await worker.fetch(request(root + '/repository', {from: 'https://another.example'}), env)).status, 403);
+  assert.equal((await worker.fetch(request(root + '/repository', {body: {}}), env)).status, 405);
+  assert.equal(upstream.mock.callCount(), 0);
+
+  const verified = await worker.fetch(request(root + '/repository?repo=other/project&branch=unexpected'), env);
+  assert.equal(verified.status, 200);
+  assert.deepEqual(await verified.json(), {repository: {...repository, sha: head}});
+  assert.equal(upstream.mock.callCount(), 1);
+  assert.equal(storage.values.size, 0);
+  assert.equal(storage.alarmAt, null);
+});
+
+test('repository verification distinguishes a missing secret from a GitHub refusal without exposing either credential', async ({mock}) => {
+  let upstreamStatus = 401;
+  const upstream = mock.method(globalThis, 'fetch', async () => Response.json({message: githubToken}, {status: upstreamStatus}));
+  const env = {
+    DEV_ACCESS_TOKEN: token, DEV_FRONTEND_ORIGIN: origin,
+    DEV_JOBS: {idFromName: name => name, get: () => jobs}
+  };
+  const context = {storage: new MemoryStorage()};
+  let jobs = new DevelopmentJobs(context, env);
+  assert.equal((await (await worker.fetch(request(root), env)).json()).repository.configured, false);
+  const missing = await worker.fetch(request(root + '/repository'), env);
+  assert.equal(missing.status, 503);
+  assert.match((await missing.json()).error, /GitHub-Zugang.*nicht eingerichtet/);
+  assert.equal(upstream.mock.callCount(), 0);
+
+  env.DEV_GITHUB_TOKEN = githubToken;
+  jobs = new DevelopmentJobs(context, env);
+  for (const [status, message] of [[401, /GitHub hat den Worker-Schlüssel abgelehnt/], [403, /GitHub hat den Lesezugriff verweigert/], [404, /Basisbranch konnte nicht gelesen werden/]]) {
+    upstreamStatus = status;
+    const denied = await worker.fetch(request(root + '/repository'), env);
+    assert.equal(denied.status, 502);
+    const {error} = await denied.json();
+    assert.match(error, message);
+    assert.equal(error.includes(githubToken), false);
+    assert.equal(error.includes(token), false);
+  }
+  assert.equal(upstream.mock.callCount(), 3);
 });
 
 test('a stopped job persists across object restart and can only open a PR after the candidate passes', async () => {

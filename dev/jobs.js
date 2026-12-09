@@ -164,9 +164,13 @@ export class DevelopmentJobs {
       if(url.pathname==='/api/dev'){
         if(request.method==='GET'){
           const jobs=(await this.jobs()).map(entry=>entry.view).sort((a,b)=>b.createdAt-a.createdAt);
-          return json({jobs});
+          return json({jobs,repository:this.git.repository()});
         }
         if(request.method==='POST')return await this.create(await bodyJson(request,20_000));
+      }
+      if(url.pathname==='/api/dev/repository'){
+        if(request.method!=='GET')throw new JobError(405,'Methode nicht erlaubt.');
+        return json({repository:await this.git.verifyRepository()});
       }
       const match=url.pathname.match(/^\/api\/dev\/jobs\/([\da-f-]{36})(?:\/(stop|resume|edit|rollback|approve|file|search|diff|zip))?$/);
       if(!match)throw new JobError(404,'Unbekannter Endpunkt.');

@@ -1,3 +1,9 @@
+import {openProjectArchive, projectFolderInput} from './project-archive.js';
+import {
+  diffLocalProject, editLocalProject, exportLocalProject, importLocalProject,
+  listLocalProjects, readLocalProject, readLocalProjectFile, removeLocalProject, searchLocalProject
+} from './local-project.js';
+
 const PHASES = {
   queued: ['Wartet auf Start', 0], indexing: ['Quellcode wird erfasst', 1],
   planning: ['Entwicklungsplan entsteht', 2], coding: ['Code wird bearbeitet', 3],
@@ -93,13 +99,13 @@ function highlightCode(node, source, path) {
   node.replaceChildren(content);
 }
 
-function makeTree(files, select, currentPath, previouslyOpen) {
+function makeTree(files, select, currentPath, previouslyOpen, local) {
   const root = document.createDocumentFragment();
   const folders = new Map([['', root]]);
   const sorted = [...files].sort((a, b) => a.path.localeCompare(b.path, 'de', {numeric: true}));
   for (const file of sorted) {
     const parts = file.path.split('/');
-    const name = parts.pop();
+    const name = file.kind === 'directory' ? '' : parts.pop();
     let folderPath = '';
     for (const part of parts) {
       const parent = folders.get(folderPath);
@@ -114,6 +120,7 @@ function makeTree(files, select, currentPath, previouslyOpen) {
       parent.append(folder);
       folders.set(folderPath, folder);
     }
+    if (!name) continue;
     const entry = button(name);
     entry.dataset.path = file.path;
     entry.title = file.path;
@@ -124,7 +131,7 @@ function makeTree(files, select, currentPath, previouslyOpen) {
       status.textContent = FILE_STATES[file.status];
       entry.append(status);
     }
-    entry.disabled = file.status === 'deleted' || file.type === 'commit' || file.binary === true;
+    entry.disabled = file.status === 'deleted' || (!local && (file.type === 'commit' || file.binary === true));
     entry.onclick = () => select(file.path);
     folders.get(folderPath).append(entry);
   }
@@ -151,14 +158,17 @@ export function initDevWorkspace({beforeOpen}) {
   const code = elem('Code');
   const highlight = elem('Highlight');
   const paneIds = {overview: 'Overview', editor: 'Editor', diff: 'Diff', tests: 'Tests', history: 'History'};
+  let mode = readPreference('mode') === 'local' ? 'local' : 'github';
   let origin = '';
   let token = '';
+  let repository;
   let activeId = '';
   let job = null;
   let pane = 'overview';
   let file = null;
   let timer;
   let locked = false;
+  let transfer;
   let treeKey = '';
   let diffKey = '';
   let listKey = '';
@@ -169,7 +179,10 @@ export function initDevWorkspace({beforeOpen}) {
   let listRequest = 0;
   let diffRequest = 0;
   let searchRequest = 0;
+  let searchAbort;
   let highlightFrame;
+  const localMode = () => mode === 'local';
+  const selectedPreference = () => localMode() ? 'local-project' : 'selected:' + origin;
 
   function notice(message = '', error = false) {
     const node = elem('Notice');
@@ -185,6 +198,11 @@ export function initDevWorkspace({beforeOpen}) {
     }
     elem('Refresh').disabled = value;
     elem('Disconnect').disabled = value;
+    elem('RepositoryVerify').disabled = value;
+    elem('Files').inert = value;
+    elem('Panels').inert = value;
+    for (const id of ['ModeLocal', 'ModeGitHub', 'Projects', 'Jobs', 'ProjectZipOpen']) elem(id).disabled = value;
+    elem('FolderOpen').disabled = value || !('webkitdirectory' in elem('FolderInput'));
   }
 
   async function request(path = '', {method = 'GET', body} = {}) {
@@ -215,8 +233,8 @@ export function initDevWorkspace({beforeOpen}) {
   }
 
   const jobPath = (suffix = '') => '/jobs/' + encodeURIComponent(activeId) + suffix;
-  const canEdit = () => Boolean(job?.baseSha && EDITABLE.has(job.phase) && !job.busy);
-  const isDirty = () => Boolean(file && (file.isNew || code.value !== file.content));
+  const canEdit = () => Boolean(job && (localMode() || (job.baseSha && EDITABLE.has(job.phase) && !job.busy)));
+  const isDirty = () => Boolean(file && (file.isNew || code.value !== file.displayedContent));
 
   function discardChanges() {
     if (!isDirty()) return true;
@@ -238,8 +256,11 @@ export function initDevWorkspace({beforeOpen}) {
     file = next;
     elem('Source').hidden = !file;
     elem('EditorEmpty').hidden = Boolean(file);
-    setText(elem('EditorEmpty'), 'Wähle eine Textdatei im Dateibaum.');
+    setText(elem('EditorEmpty'), localMode() ? 'Wähle eine Datei im Dateibaum.' : 'Wähle eine Textdatei im Dateibaum.');
+    elem('CodeWrap').hidden = Boolean(file?.binary);
+    elem('Binary').hidden = !file?.binary;
     code.value = file?.content || '';
+    if (file) file.displayedContent = code.value;
     setText(elem('Path'), file?.path);
     for (const entry of elem('Tree').querySelectorAll('button[data-path]')) {
       if (entry.dataset.path === file?.path) {
@@ -248,7 +269,7 @@ export function initDevWorkspace({beforeOpen}) {
       } else entry.removeAttribute('aria-current');
     }
     updateControls();
-    if (line > 0) {
+    if (line > 0 && !file?.binary) {
       const start = code.value.split('\n').slice(0, line - 1).reduce((count, row) => count + row.length + 1, 0);
       code.focus({preventScroll: true});
       code.setSelectionRange(start, start);
@@ -267,14 +288,22 @@ export function initDevWorkspace({beforeOpen}) {
       setText(elem('EditorEmpty'), 'Datei wird geladen …');
     }
     try {
-      const result = await request(jobPath('/file?path=' + encodeURIComponent(path)));
+      const local = localMode();
+      const result = local
+        ? await readLocalProjectFile(id, path, {includeBytes: false})
+        : await request(jobPath('/file?path=' + encodeURIComponent(path)));
       if (sequence !== fileRequest || id !== activeId || (refresh && isDirty())) return;
-      if (typeof result.content !== 'string') throw Error('Für diese Datei ist keine Textansicht verfügbar.');
-      showFile({path, content: result.content, isNew: false, readOnly: result.editable === false}, line);
+      if (local) {
+        const binary = typeof result.text !== 'string';
+        showFile({path, content: result.text ?? '', isNew: false, binary}, line);
+      } else {
+        if (typeof result.content !== 'string') throw Error('Für diese Datei ist keine Textansicht verfügbar.');
+        showFile({path, content: result.content, isNew: false, readOnly: result.editable === false}, line);
+      }
       if (!refresh && matchMedia('(max-width: 700px)').matches) elem('Editor').scrollIntoView({block: 'nearest'});
     } catch (error) {
       if (sequence === fileRequest && id === activeId) {
-        setText(elem('EditorEmpty'), 'Wähle eine Textdatei im Dateibaum.');
+        setText(elem('EditorEmpty'), localMode() ? 'Wähle eine Datei im Dateibaum.' : 'Wähle eine Textdatei im Dateibaum.');
         notice(error.message, true);
       }
     }
@@ -287,13 +316,14 @@ export function initDevWorkspace({beforeOpen}) {
       setText(node, 'Der Vergleich erscheint mit der ersten Änderung.');
       return;
     }
-    const key = activeId + ':' + job.sha + ':' + (INACTIVE.has(job.phase) ? '' : job.updatedAt);
+    const key = localMode() ? activeId + ':' + job.updatedAt
+      : activeId + ':' + job.sha + ':' + (INACTIVE.has(job.phase) ? '' : job.updatedAt);
     if (diffKey === key) return;
     const sequence = ++diffRequest;
     diffKey = key;
     setText(node, 'Änderungen werden geladen …');
     try {
-      const result = await request(jobPath('/diff'));
+      const result = localMode() ? await diffLocalProject(activeId) : await request(jobPath('/diff'));
       if (sequence !== diffRequest) return;
       const patch = typeof result === 'string' ? result : result.diff;
       if (patch?.trim()) renderDiff(node, patch);
@@ -326,10 +356,12 @@ export function initDevWorkspace({beforeOpen}) {
     elem('Approve').hidden = !releaseReady || job.phase !== 'review' || Boolean(job.pr);
     elem('Zip').hidden = !releaseReady;
     elem('NewFile').hidden = !editable;
-    elem('Save').hidden = !editableFile;
+    elem('Save').hidden = !editableFile || Boolean(file?.binary);
     elem('Save').disabled = !isDirty() || locked;
     elem('Delete').hidden = !editableFile || file.isNew;
     elem('Delete').disabled = locked;
+    elem('LocalFileDownload').hidden = !localMode() || !file || file.isNew;
+    for (const id of ['LocalFileDownload', 'LocalZip', 'LocalRemove']) elem(id).disabled = locked;
     code.readOnly = !editableFile || locked;
     for (const id of ['Approve', 'Resume', 'Zip']) elem(id).disabled = locked || Boolean(job?.busy);
     elem('Stop').disabled = locked;
@@ -360,6 +392,42 @@ export function initDevWorkspace({beforeOpen}) {
     elem('RollbackSha').replaceChildren(option('', 'Commit auswählen'), ...Array.from(tested, ([sha, label]) => option(sha, label)));
   }
 
+  function renderTree(files) {
+    const key = JSON.stringify(files);
+    if (treeKey === key) return false;
+    const tree = elem('Tree');
+    const opened = new Set(Array.from(tree.querySelectorAll('details[open]'), node => node.dataset.folder));
+    tree.replaceChildren(makeTree(files, openFile, file?.path, opened, localMode()));
+    treeKey = key;
+    return true;
+  }
+
+  function renderLocalProject(data) {
+    job = data ? {...data, files: data.entries} : null;
+    elem('Job').hidden = !data;
+    elem('Empty').hidden = Boolean(data);
+    elem('Files').hidden = !data;
+    if (data) {
+      setText(elem('JobTitle'), data.name);
+      setText(elem('ProjectInfo'), data.fileCount + ' Dateien · ' + data.directoryCount + ' Ordner · Auf diesem Gerät gespeichert');
+      renderTree(data.entries);
+    }
+    updateControls();
+    if (pane === 'diff') void loadDiff();
+  }
+
+  function renderRepository(metadata) {
+    repository = metadata;
+    elem('Repository').hidden = !metadata?.name;
+    if (!metadata?.name) return;
+    setText(elem('RepositoryLink'), metadata.name);
+    githubLink(elem('RepositoryLink'), metadata.url);
+    setText(elem('RepositoryBranch'), [elem('RepositoryLink').hidden && metadata.name,
+      metadata.branch && 'Basisbranch ' + metadata.branch].filter(Boolean).join(' · '));
+    elem('RepositoryVerify').hidden = metadata.configured !== true;
+    elem('RepositorySetup').hidden = metadata.configured !== false;
+  }
+
   function renderJob(data) {
     const oldJob = job;
     job = data;
@@ -377,7 +445,7 @@ export function initDevWorkspace({beforeOpen}) {
     elem('Progress').value = progress ?? PHASES[data.resumePhase]?.[1] ?? (oldJob ? elem('Progress').value : 0);
     setText(elem('Version'), [data.version && 'Ausgangsversion ' + data.version, data.branch,
       data.sha && 'Commit ' + data.sha.slice(0, 12)].filter(Boolean).join(' · '));
-    const repo = data.repoUrl || REPO;
+    const repo = data.repoUrl || repository?.url || REPO;
     githubLink(elem('GitHub'), data.branch ? repo + '/tree/' + data.branch.split('/').map(encodeURIComponent).join('/') : '');
     githubLink(elem('PR'), data.pr?.url);
     const plan = data.plan || [];
@@ -399,14 +467,7 @@ export function initDevWorkspace({beforeOpen}) {
     setText(elem('Logs'), logs.join('\n') || 'Das Protokoll erscheint mit dem ersten Arbeitsschritt.');
     renderHistory(data);
     const files = data.files || [];
-    const key = JSON.stringify(files);
-    const treeChanged = treeKey !== key;
-    if (treeChanged) {
-      const tree = elem('Tree');
-      const opened = new Set(Array.from(tree.querySelectorAll('details[open]'), node => node.dataset.folder));
-      tree.replaceChildren(makeTree(files, openFile, file?.path, opened));
-      treeKey = key;
-    }
+    const treeChanged = renderTree(files);
     updateControls();
     if (pane === 'diff') void loadDiff();
     if (oldJob?.id === data.id && (oldJob.sha !== data.sha || treeChanged) && file && !isDirty()) {
@@ -433,33 +494,58 @@ export function initDevWorkspace({beforeOpen}) {
     if (!activeId) return;
     const sequence = ++jobRequest;
     const id = activeId;
-    const result = await request(jobPath());
-    if (sequence === jobRequest && id === activeId) renderJob(result.job);
+    const local = localMode();
+    const result = local ? await readLocalProject(id) : await request(jobPath());
+    if (sequence !== jobRequest || id !== activeId) return;
+    if (local) renderLocalProject(result);
+    else renderJob(result.job);
   }
 
-  function selectJob(id, remember = true) {
-    if (activeId === id) return;
+  function resetSelection(id) {
     activeId = id;
-    if (remember) setPreference('selected:' + origin, id);
-    elem('Jobs').value = id;
+    job = null;
+    elem(localMode() ? 'Projects' : 'Jobs').value = id;
     jobRequest++;
     fileRequest++;
     diffRequest++;
     searchRequest++;
+    searchAbort?.abort();
     treeKey = diffKey = revisionsKey = '';
     elem('SearchResults').hidden = true;
     elem('Query').value = '';
     elem('Tree').replaceChildren();
     elem('Progress').value = 0;
     showFile(null);
-    showPane('overview');
-    renderJob(null);
+    showPane(localMode() ? 'editor' : 'overview');
+    if (localMode()) renderLocalProject(null);
+    else renderJob(null);
+  }
+
+  function selectJob(id, remember = true) {
+    if (activeId === id) return;
+    if (remember) setPreference(selectedPreference(), id);
+    resetSelection(id);
+  }
+
+  async function loadLocalList(reopen = false) {
+    const projects = await listLocalProjects();
+    if (reopen) {
+      const selected = readPreference(selectedPreference());
+      selectJob(projects.some(entry => entry.id === selected) ? selected : projects[0]?.id || '');
+    } else if (activeId && !projects.some(entry => entry.id === activeId) && !isDirty()) selectJob('');
+    elem('Projects').replaceChildren(
+      option('', projects.length ? 'Projekt auswählen' : 'Keine Projekte gespeichert'),
+      ...projects.map(project => option(project.id, project.name))
+    );
+    elem('Projects').value = activeId;
+    await loadJob();
   }
 
   async function loadList(reopen = false) {
     const sequence = ++listRequest;
-    const {jobs} = await request();
+    const {jobs, repository: metadata} = await request();
     if (sequence !== listRequest) return;
+    renderRepository(metadata);
     if (reopen) {
       const selected = readPreference('selected:' + origin);
       selectJob(jobs.some(entry => entry.id === selected) ? selected : jobs[0]?.id || '');
@@ -470,10 +556,10 @@ export function initDevWorkspace({beforeOpen}) {
 
   function schedulePoll() {
     clearTimeout(timer);
-    if (!token || !dialog.open) return;
+    if (localMode() || !token || !dialog.open) return;
     const delay = job && !INACTIVE.has(job.phase) ? 3000 : 12000;
     timer = setTimeout(async () => {
-      if (locked || !dialog.open || !token) { schedulePoll(); return; }
+      if (localMode() || locked || !dialog.open || !token) { schedulePoll(); return; }
       const sequence = generation;
       try { await loadList(); }
       catch (error) { if (sequence === generation) notice(error.message, true); }
@@ -506,6 +592,94 @@ export function initDevWorkspace({beforeOpen}) {
     await loadList();
   }
 
+  function renderMode() {
+    const local = localMode();
+    elem('ModeLocal').setAttribute('aria-pressed', String(local));
+    elem('ModeGitHub').setAttribute('aria-pressed', String(!local));
+    elem('Connect').hidden = local || Boolean(token);
+    elem('Workspace').hidden = !local && !token;
+    elem('LocalSidebar').hidden = elem('LocalDetails').hidden = !local;
+    elem('RemoteSidebar').hidden = elem('RemoteDetails').hidden = local;
+    for (const control of elem('Panels').querySelectorAll('button')) {
+      control.hidden = local && !['editor', 'diff'].includes(control.dataset.devPane);
+    }
+    setText(elem('Empty'), local ? 'Öffne einen Projektordner oder eine ZIP-Datei.' : 'Wähle einen gespeicherten Auftrag oder starte einen neuen.');
+    setText(elem('Save'), local ? 'Datei speichern' : 'Änderung testen');
+  }
+
+  function changeMode(next) {
+    if (mode === next || locked || !discardChanges()) return;
+    clearTimeout(timer);
+    generation++;
+    listRequest++;
+    mode = next;
+    setPreference('mode', next);
+    renderMode();
+    resetSelection('');
+    notice();
+    if (localMode()) void run(() => loadLocalList(true));
+    else if (token) void run(() => loadList(true));
+  }
+
+  function download(blob, name) {
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = name.replace(/[\\/:*?"<>|\x00-\x1f]/g, '_');
+    dialog.append(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 30000);
+  }
+
+  function transferLocal(kind, action) {
+    const importing = kind === 'Import';
+    void run(async () => {
+      const controller = new AbortController();
+      transfer = controller;
+      const progress = elem('ImportProgress');
+      const label = elem('ImportLabel');
+      const cancel = elem('ImportCancel');
+      const heading = importing ? 'Projekt wird importiert' : 'Projekt-ZIP wird erstellt';
+      progress.removeAttribute('value');
+      setText(label, heading + ' …');
+      setText(cancel, kind + ' abbrechen');
+      cancel.disabled = false;
+      elem('ImportState').hidden = false;
+      try {
+        await action({
+          signal: controller.signal,
+          onProgress: ({completed, total, path}) => {
+            if (total > 0) {
+              progress.max = total;
+              progress.value = completed;
+            }
+            setText(label, heading + ' · ' + completed + ' von ' + total + (path ? ' · ' + path : ''));
+          }
+        });
+      } catch (error) {
+        if (!controller.signal.aborted) throw error;
+        notice(kind + ' abgebrochen.');
+      } finally {
+        transfer = undefined;
+        elem('ImportState').hidden = true;
+      }
+    });
+  }
+
+  function importProject(input, folder) {
+    const selection = Array.from(input.files);
+    input.value = '';
+    if (!localMode() || locked || !selection.length || !discardChanges()) return;
+    transferLocal('Import', async options => {
+      const prepared = folder ? projectFolderInput(selection) : await openProjectArchive(selection[0], options);
+      const record = await importLocalProject(prepared, options);
+      selectJob(record.id);
+      await loadLocalList();
+      notice('Projekt „' + record.name + '“ importiert.');
+    });
+  }
+
   function disconnect() {
     generation++;
     listRequest++;
@@ -514,8 +688,8 @@ export function initDevWorkspace({beforeOpen}) {
     listKey = '';
     origin = token = '';
     elem('Token').value = '';
-    elem('Connect').hidden = false;
-    elem('Workspace').hidden = true;
+    renderRepository(undefined);
+    renderMode();
     notice();
   }
 
@@ -525,8 +699,26 @@ export function initDevWorkspace({beforeOpen}) {
       elem('WorkerUrl').value = readPreference('worker');
     }
     dialog.showModal();
-    if (token) void run(() => loadList());
+    if (localMode()) void run(() => loadLocalList(!activeId));
+    else if (token) void run(() => loadList());
   };
+  elem('ModeLocal').onclick = () => changeMode('local');
+  elem('ModeGitHub').onclick = () => changeMode('github');
+  elem('FolderOpen').onclick = () => elem('FolderInput').click();
+  elem('ProjectZipOpen').onclick = () => elem('ProjectZipInput').click();
+  elem('FolderInput').onchange = event => importProject(event.currentTarget, true);
+  elem('ProjectZipInput').onchange = event => importProject(event.currentTarget, false);
+  elem('ImportCancel').onclick = () => {
+    transfer?.abort();
+    elem('ImportCancel').disabled = true;
+  };
+  elem('Projects').onchange = event => {
+    if (locked || !discardChanges()) { elem('Projects').value = activeId; return; }
+    selectJob(event.target.value);
+    void run(loadJob);
+  };
+  renderMode();
+  setLocked(false);
   dialog.addEventListener('close', () => clearTimeout(timer));
   elem('Connect').onsubmit = event => {
     event.preventDefault();
@@ -538,8 +730,7 @@ export function initDevWorkspace({beforeOpen}) {
       catch (error) { disconnect(); throw error; }
       setPreference('worker', elem('WorkerUrl').value.trim());
       elem('Token').value = '';
-      elem('Connect').hidden = true;
-      elem('Workspace').hidden = false;
+      renderMode();
       elem('Task').focus();
     });
   };
@@ -549,6 +740,11 @@ export function initDevWorkspace({beforeOpen}) {
     elem('Token').focus();
   };
   elem('Refresh').onclick = () => void run(() => loadList());
+  elem('RepositoryVerify').onclick = () => void run(async () => {
+    const {repository: metadata} = await request('/repository');
+    renderRepository(metadata);
+    if (metadata?.sha) notice('GitHub-Lesezugriff bestätigt · Basis-Commit ' + metadata.sha.slice(0, 12));
+  });
   elem('Create').onsubmit = event => {
     event.preventDefault();
     const task = elem('Task').value.trim();
@@ -579,26 +775,49 @@ export function initDevWorkspace({beforeOpen}) {
   };
   elem('Zip').onclick = () => void run(async () => {
     const zip = await request(jobPath('/zip'));
-    const url = URL.createObjectURL(zip);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = 'HotteAI-' + (job.sha || job.id).slice(0, 12) + '.zip';
-    dialog.append(link);
-    link.click();
-    link.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 30000);
+    download(zip, 'HotteAI-' + (job.sha || job.id).slice(0, 12) + '.zip');
   });
+  elem('LocalZip').onclick = () => {
+    if (!localMode() || !job) return;
+    if (isDirty()) { notice('Speichere zuerst die Änderung im Editor.', true); return; }
+    transferLocal('Export', async options => {
+      const blob = await exportLocalProject(activeId, options);
+      download(blob, job.name + '.zip');
+    });
+  };
+  elem('LocalRemove').onclick = () => {
+    if (!localMode() || !job || !confirm('Das lokale Projekt „' + job.name + '“ aus diesem Browser entfernen?')) return;
+    void run(async () => {
+      await removeLocalProject(activeId);
+      selectJob('');
+      await loadLocalList(true);
+    }, 'Lokales Projekt entfernt.');
+  };
+  elem('LocalFileDownload').onclick = () => {
+    if (!localMode() || !file || file.isNew) return;
+    if (isDirty()) { notice('Speichere zuerst die Änderung im Editor.', true); return; }
+    const path = file.path;
+    void run(async () => {
+      const {bytes} = await readLocalProjectFile(activeId, path);
+      download(new Blob([bytes], {type: 'application/octet-stream'}), path.split('/').at(-1));
+    });
+  };
   elem('Search').onsubmit = event => {
     event.preventDefault();
     const query = elem('Query').value.trim();
     const sequence = ++searchRequest;
+    searchAbort?.abort();
+    const controller = localMode() ? new AbortController() : null;
+    searchAbort = controller;
     const area = elem('SearchResults');
     if (!query || !activeId) return;
     setText(area, 'Suche läuft …');
     area.hidden = false;
     void (async () => {
       try {
-        const {matches} = await request(jobPath('/search?q=' + encodeURIComponent(query)));
+        const {matches, truncated} = localMode()
+          ? await searchLocalProject(activeId, query, {signal: controller.signal})
+          : await request(jobPath('/search?q=' + encodeURIComponent(query)));
         if (sequence !== searchRequest) return;
         const results = matches.map(match => {
           const label = match.path + (match.line ? ':' + match.line : '');
@@ -609,12 +828,20 @@ export function initDevWorkspace({beforeOpen}) {
         });
         area.replaceChildren(...results);
         if (!results.length) setText(area, 'Keine Treffer.');
+        if (truncated) {
+          const hint = document.createElement('p');
+          hint.className = 'muted';
+          hint.textContent = 'Grenze der Suche erreicht. Präzisiere den Suchbegriff für weitere Treffer.';
+          area.append(hint);
+        }
       } catch (error) { if (sequence === searchRequest) setText(area, error.message); }
+      finally { if (searchAbort === controller) searchAbort = undefined; }
     })();
   };
   elem('Query').oninput = () => {
     if (!elem('Query').value) {
       searchRequest++;
+      searchAbort?.abort();
       elem('SearchResults').hidden = true;
     }
   };
@@ -622,7 +849,9 @@ export function initDevWorkspace({beforeOpen}) {
     event.preventDefault();
     const path = elem('NewPath').value.trim();
     if (!path || !canEdit() || !discardChanges()) return;
-    if (job.files?.some(entry => entry.path === path && entry.status !== 'deleted')) {
+    const existing = job.files?.find(entry => entry.path === path && entry.status !== 'deleted');
+    if (existing?.kind === 'directory') { notice('Dieser Pfad gehört zu einem Ordner.', true); return; }
+    if (existing) {
       void openFile(path);
       return;
     }
@@ -643,8 +872,22 @@ export function initDevWorkspace({beforeOpen}) {
   elem('Save').onclick = () => {
     if (!canEdit() || !isDirty()) return;
     const path = file.path;
-    const content = code.value;
-    if (new TextEncoder().encode(content).length > MAX_EDIT_BYTES) { notice('Diese Datei überschreitet das Bearbeitungslimit von 512 KiB.', true); return; }
+    const keepCrLf = localMode() && file.content.includes('\r\n') && !/[\r\n]/.test(file.content.replaceAll('\r\n', ''));
+    const content = keepCrLf ? code.value.replaceAll('\n', '\r\n') : code.value;
+    const limit = localMode() ? 1024 * 1024 : MAX_EDIT_BYTES;
+    if (new TextEncoder().encode(content).length > limit) {
+      notice('Diese Datei überschreitet das Bearbeitungslimit von ' + (localMode() ? '1 MiB.' : '512 KiB.'), true);
+      return;
+    }
+    if (localMode()) {
+      void run(async () => {
+        await editLocalProject(activeId, {path, content});
+        showFile({path, content, isNew: false});
+        diffKey = '';
+        await loadLocalList();
+      }, 'Datei gespeichert.');
+      return;
+    }
     void run(async () => {
       const {job: updated} = await request(jobPath('/edit'), {method: 'POST', body: {path, content}});
       showFile({path, content, isNew: false});
@@ -653,8 +896,17 @@ export function initDevWorkspace({beforeOpen}) {
     }, 'Änderung gespeichert. Der neue Stand durchläuft die Tests.');
   };
   elem('Delete').onclick = () => {
-    if (!canEdit() || !file || !confirm('Datei „' + file.path + '“ aus dem Entwicklungsstand entfernen?')) return;
+    if (!canEdit() || !file || !confirm('Datei „' + file.path + '“ ' + (localMode() ? 'aus dem lokalen Projekt' : 'aus dem Entwicklungsstand') + ' entfernen?')) return;
     const path = file.path;
+    if (localMode()) {
+      void run(async () => {
+        await editLocalProject(activeId, {path, content: null});
+        showFile(null);
+        diffKey = '';
+        await loadLocalList();
+      }, 'Datei entfernt.');
+      return;
+    }
     void run(async () => {
       const {job: updated} = await request(jobPath('/edit'), {method: 'POST', body: {path, content: null}});
       showFile(null);
