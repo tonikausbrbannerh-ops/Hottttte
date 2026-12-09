@@ -1,0 +1,103 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { GitHub, GitHubError, canEditPath } from '../dev/github.js';
+
+const base = {
+  sha: 'a'.repeat(40), treeSha: 'b'.repeat(40), branch: 'main',
+  files: [{ path: '.github/workflows/hotteai-dev-tests.yml', mode: '100644', type: 'blob' }]
+};
+const candidate = {
+  sha: 'c'.repeat(40), branch: 'hotteai-dev/test-1', nonce: '01234abcdeffedcba', base
+};
+const workflow = '/actions/workflows/hotteai-dev-tests.yml';
+const git = new GitHub({ DEV_GITHUB_TOKEN: 'test-token', DEV_ACTIONS_FREE_ONLY: 'true' });
+const apiPath = path => path.replace(/^\/repos\/[^/]+\/[^/]+/, '');
+
+function requests(mock, routes) {
+  mock.method(globalThis, 'fetch', async (input, options) => {
+    const url = new URL(input);
+    assert.equal(url.origin, 'https://api.github.com');
+    const route = routes.shift();
+    assert.ok(route, `Unexpected GitHub request ${options.method} ${url.pathname}`);
+    assert.equal(options.method, route.method ?? 'GET');
+    assert.equal(apiPath(url.pathname), route.path);
+    if (route.body) assert.deepEqual(JSON.parse(options.body), route.body);
+    assert.equal(new Headers(options.headers).get('Authorization'), 'Bearer test-token');
+    return route.status ? new Response(null, { status: route.status }) : Response.json(route.response);
+  });
+  return () => assert.equal(routes.length, 0, 'All GitHub requests were sent');
+}
+
+const run = {
+  id: 8, run_attempt: 1, event: 'workflow_dispatch', path: '.github/workflows/hotteai-dev-tests.yml',
+  display_title: `HotteAI dev ${candidate.nonce} ${candidate.sha}`, head_sha: base.sha,
+  status: 'completed', conclusion: 'success'
+};
+
+test('GitHub dispatch pins the trusted backup tag and exact candidate revision', async ({ mock }) => {
+  const done = requests(mock, [
+    { path: `${workflow}/runs`, response: { workflow_runs: [] } },
+    { path: `/git/ref/heads/${candidate.branch}`, response: { object: { sha: candidate.sha } } },
+    { path: `/git/ref/tags/hotteai-backup/${base.sha}`, response: { object: { sha: base.sha } } },
+    {
+      method: 'POST', path: `${workflow}/dispatches`, response: { workflow_run_id: 8 },
+      body: { ref: `hotteai-backup/${base.sha}`, inputs: { candidate: candidate.branch, sha: candidate.sha, nonce: candidate.nonce } }
+    }
+  ]);
+  assert.equal(await git.startTests(candidate), 8);
+  done();
+});
+
+test('GitHub run recovery uses exact metadata and does not dispatch twice', async ({ mock }) => {
+  const done = requests(mock, [
+    { path: `${workflow}/runs`, response: { workflow_runs: [{ ...run, id: 3, head_sha: 'd'.repeat(40) }, run] } }
+  ]);
+  assert.equal(await git.startTests(candidate), 8);
+  done();
+});
+
+test('GitHub passing status requires the correlated run and both executed check steps', async ({ mock }) => {
+  const step = name => ({ name, conclusion: 'success' });
+  const node = step('Node-Regressionstests');
+  const browser = step('Browser-Regressionstests');
+  const result = steps => ({ jobs: [{ name: 'Isolierte HotteAI-Tests', conclusion: 'success', steps }] });
+  const done = requests(mock, [
+    { path: '/actions/runs/8', response: { ...run, head_sha: 'd'.repeat(40) } },
+    { path: '/actions/runs/8', response: run },
+    { path: '/actions/runs/8/attempts/1/jobs', response: result([node, { ...browser, conclusion: 'skipped' }]) },
+    { path: '/actions/runs/8', response: run },
+    { path: '/actions/runs/8/attempts/1/jobs', response: result([node, browser]) }
+  ]);
+  const test = { ...candidate, runId: 8 };
+  await assert.rejects(() => git.pollTests(test), { name: 'GitHubError', status: 409 });
+  assert.equal((await git.pollTests(test)).status, 'failed');
+  assert.equal((await git.pollTests(test)).status, 'passed');
+  done();
+});
+
+test('GitHub verifies the approved candidate branch again after creating its user-approved pull request', async ({ mock }) => {
+  const pull = { branch: candidate.branch, sha: candidate.sha, title: 'Update', body: 'Tested revision' };
+  const done = requests(mock, [
+    { path: `/git/ref/heads/${candidate.branch}`, response: { object: { sha: candidate.sha } } },
+    { path: '/pulls', response: [] },
+    {
+      method: 'POST', path: '/pulls', response: { number: 12, head: { sha: candidate.sha } },
+      body: { head: candidate.branch, base: 'main', title: pull.title, body: pull.body }
+    },
+    { path: `/git/ref/heads/${candidate.branch}`, response: { object: { sha: 'd'.repeat(40) } } }
+  ]);
+  await assert.rejects(() => git.pullRequest(pull), { name: 'GitHubError', status: 409 });
+  done();
+});
+
+test('GitHub writes reject protected paths and stop before sending an unapproved test invocation', async ({ mock }) => {
+  const done = requests(mock, []);
+  for (const path of ['dev-worker.js', 'dev/jobs.js', '.github/workflows/a.yml', '.gitattributes', 'wrangler.dev.json', 'package.json', 'x/package-lock.json', '.env.local', 'a/../b']) {
+    assert.equal(canEditPath(path), false, path);
+    await assert.rejects(() => git.commit({ id: 'test-1', base, changes: [{ path, content: 'blocked' }], message: 'Test' }), GitHubError);
+  }
+  assert.equal(canEditPath('src/feature.js'), true);
+  const disabled = new GitHub({ DEV_GITHUB_TOKEN: 'test-token' });
+  await assert.rejects(() => disabled.startTests(candidate), { name: 'GitHubError', status: 503 });
+  done();
+});

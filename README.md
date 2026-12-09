@@ -1,4 +1,4 @@
-# HotteAI 4.0.1 · Self-Development Edition
+# HotteAI 4.1.0 · Self-Development Edition
 
 HotteAI ist eine deutschsprachige Web-App für GitHub Pages. Chats, Projekte, Einstellungen und Gedächtnis liegen im Browser. Der Cloud-Modus nutzt einen geschützten Cloudflare Worker. Im Gerätemodus läuft die Text-KI direkt im Browser.
 
@@ -18,9 +18,9 @@ Auf einem neuen Gerät öffnest du **Einstellungen & Modelle**, gibst einmalig d
 
 ## Bestehende Installation aktualisieren
 
-1. Veröffentliche den Inhalt von `dist/pages/` am bestehenden GitHub-Pages-Pfad. Bei der Veröffentlichung direkt aus dem Repository liegen die App-Dateien im Stammverzeichnis. Der Service Worker lädt die neue Version beim nächsten Online-Besuch. Öffne die App anschließend erneut, falls noch die vorherige Version angezeigt wird. Im Kopfbereich sollte **HotteAI 4.0.1** stehen.
+1. Veröffentliche den Inhalt von `dist/pages/` am bestehenden GitHub-Pages-Pfad. Bei der Veröffentlichung direkt aus dem Repository liegen die App-Dateien im Stammverzeichnis. Der Service Worker lädt die neue Version beim nächsten Online-Besuch. Öffne die App anschließend erneut, falls noch die vorherige Version angezeigt wird. Im Kopfbereich sollte **HotteAI 4.1.0** stehen.
 2. Lass den mit GitHub verbundenen Cloudflare Worker aus demselben freigegebenen Commit bauen. Für eine manuelle Veröffentlichung bündelt `npx wrangler deploy --config wrangler.json` die Module für `hotteai-05d1`. `keep_vars` erhält die vorhandenen Dashboard-Variablen. Verwende `APP_TOKEN`, Anbieter-Secrets und den bisherigen erlaubten Ursprung weiter.
-3. Der Verbindungstest unter **Einstellungen & Modelle** zeigt **Server 4.0.1** an, sobald die neue Chat-Version aktiv ist. Der Programmierbereich wird separat eingerichtet.
+3. Der Verbindungstest unter **Einstellungen & Modelle** zeigt **Server 4.1.0** an, sobald die neue Chat-Version aktiv ist. Der Programmierbereich wird separat eingerichtet.
 
 Chat-Backups enthalten Chats und Gedächtnis. Die Anbieter-Schlüssel bleiben im Worker. Der private Zugangscode wird separat vom Chat-Backup gespeichert. Backups gehören in einen privaten Speicher.
 
@@ -34,7 +34,7 @@ npm test
 npm run release
 ```
 
-`npm run build` legt die gebündelten Worker unter `dist/worker/` ab und führt ausschließlich Wrangler-Probeläufe aus. `npm run release` erzeugt `dist/HotteAI-4.0.1.zip`. Für die lokale Vorschau startet `npm start` den Pages-Ordner auf Port 3000. `npm run dev:chat` startet den Chat-Worker auf Port 8787 und `npm run dev` den Entwicklungs-Worker auf Port 8788.
+`npm run build` legt die gebündelten Worker unter `dist/worker/` ab und führt ausschließlich Wrangler-Probeläufe aus. `npm run release` erzeugt `dist/HotteAI-4.1.0.zip`. Für die lokale Vorschau startet `npm start` den Pages-Ordner auf Port 3000. `npm run dev:chat` startet den Chat-Worker auf Port 8787 und `npm run dev` den Entwicklungs-Worker auf Port 8788.
 
 ## Programmierbereich einrichten
 
@@ -78,9 +78,17 @@ Ein Administrator prüft Änderungen am Entwicklungs-Worker, an der Worker-Konfi
 
 ## Vorlesen mit Hotte
 
-Unter **Einstellungen & Modelle → Vorlesen** ist Hotte voreingestellt. Er liest berlinisch-märkisch, etwas ruhiger und mit niedrigerer Tonhöhe. **Hörprobe abspielen** hilft bei der Auswahl der deutschen Systemstimme. Die Einstellung **Standard** liest hochdeutsch vor. Klangfarbe und Stimmauswahl hängen von den verfügbaren Stimmen des Geräts ab. Im Gerätemodus verwendet HotteAI ausschließlich als lokal verfügbare deutsche Stimmen.
+Öffne **Einstellungen & Modelle → Vorlesen**. **Hotte** liest mit berlinisch-märkischen Formulierungen. **Standard** liest Hochdeutsch. Mit **Tonhöhe**, **Sprechgeschwindigkeit**, **Dialektstärke** und **Lautstärke** kannst du die Sprechweise einstellen. Deine Einstellungen werden im Browserprofil gespeichert. Wähle eine **Hörprobe**, tippe auf **Hörprobe abspielen** und beende sie bei Bedarf über **Vorlesen stoppen**. Im Chat startet **Vorlesen** die Sprachausgabe der gewählten Antwort.
 
-Der Textchat erhält ab Version 4.0.1 die Informationen zur Vorlesefunktion, damit er den richtigen Menüpfad und die verfügbaren Einstellungen erklären kann.
+Unter **Sprachsystem → Systemstimmen** zeigt HotteAI bekannte männliche deutsche Stimmen des Browsers an. Die Automatik wählt eine lokale Stimme. Im Cloud-Modus kannst du eine als **Online** gekennzeichnete Systemstimme ausdrücklich auswählen. Klangfarbe und verfügbare Auswahl hängen vom Betriebssystem und Browser ab.
+
+Mit **Neuronale Stimme auf diesem Gerät** kannst du **Thorsten** oder **MLS · Hans** auswählen und über **Stimme herunterladen** installieren. Der erste Download umfasst etwa 93 MB für Thorsten oder 107 MB für MLS einschließlich gemeinsamer Laufzeit. Der Download ist ohne Konto oder API-Gebühr möglich. HotteAI prüft die Prüfsummen und legt die Dateien im Browser-Cache ab. Danach erzeugt sie Sprache auch offline. **Stimme entfernen** gibt Speicherplatz wieder frei. Die Synthese braucht einen sicheren Ursprung, Web Workers und WebAssembly SIMD. [Piper-Stimmenmodelle](https://huggingface.co/rhasspy/piper-voices/tree/375a0fe641dea077c2a47b4e9a056d6da521eed3/de/de_DE) · [Piper WASM](https://github.com/diffusionstudio/piper-wasm) · [ONNX Runtime Web](https://onnxruntime.ai/docs/get-started/with-javascript/web.html)
+
+Installiere auf dem iPhone direkt aus der Ansicht, in der du HotteAI verwendest. Safari und die Home-Bildschirm-App können getrennte Speicher haben. Geschwindigkeit und Klang hängen von Gerät, Browser und Stimmprofil ab.
+
+Öffne **Neuronale Stimmen vergleichen** und höre über **Thorsten anhören** und **MLS-Stimme anhören** dieselben drei Sätze. Die mitgelieferten Hörproben funktionieren offline, sobald der App-Shell geladen ist. Die berlinisch-märkische Färbung entsteht aus den Formulierungen und der Sprechweise. [Herkunft und Lizenzen der Hörproben](speech-samples/README.md)
+
+Der optionale Test `python3 tests/neural-speech-browser.py` lädt die Stimmen und prüft anschließend die tatsächliche Offline-Synthese in Chromium. Für beide Stimmen zusammen bezieht der Test rund 170 MB.
 
 Menüs, Dialoge und neue Nachrichten haben kurze Übergänge. HotteAI berücksichtigt die Systemeinstellung **Bewegung reduzieren**.
 

@@ -1089,6 +1089,14 @@ dialog[open] {
   animation: hotte-panel-enter var(--motion-enter) var(--motion-curve) both;
 }
 #speechPreview.speech-playing { border-color: var(--accent); }
+.speech-options {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  column-gap: 16px;
+}
+.speech-comparison { margin-block-start: 12px; }
+.speech-comparison summary { cursor: pointer; }
+#speechNeuralProgress { width: 100%; }
 #speechPlaybackStatus.speech-playing::before {
   content: "";
   display: inline-block;

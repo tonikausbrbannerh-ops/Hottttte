@@ -1,0 +1,79 @@
+name: HotteAI Entwicklungstests
+run-name: HotteAI dev ${{ inputs.nonce }} ${{ inputs.sha }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      candidate:
+        description: Entwicklungsbranch unter hotteai-dev/
+        required: true
+        type: string
+      sha:
+        description: Vollständige Git-Revision des Kandidaten
+        required: true
+        type: string
+      nonce:
+        description: Eindeutige Test-ID
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: hotteai-dev-tests-${{ inputs.nonce }}-${{ inputs.sha }}
+  cancel-in-progress: false
+
+jobs:
+  isolated:
+    name: Isolierte HotteAI-Tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - name: Testanforderung validieren
+        shell: bash
+        env:
+          CANDIDATE: ${{ inputs.candidate }}
+          CANDIDATE_SHA: ${{ inputs.sha }}
+          NONCE: ${{ inputs.nonce }}
+        run: |
+          [[ "$GITHUB_REF" == "refs/tags/hotteai-backup/$GITHUB_SHA" ]]
+          [[ "$CANDIDATE" =~ ^hotteai-dev/[a-zA-Z0-9][a-zA-Z0-9-]{0,79}$ ]]
+          [[ "$CANDIDATE_SHA" =~ ^[a-f0-9]{40}$ ]]
+          [[ "$NONCE" =~ ^[a-f0-9-]{16,64}$ ]]
+      - name: Freigegebenen Teststand auschecken
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          ref: ${{ github.sha }}
+          path: trusted
+          persist-credentials: false
+      - name: Kandidaten als Daten auschecken
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          ref: refs/heads/${{ inputs.candidate }}
+          path: candidate
+          persist-credentials: false
+          fetch-depth: 1
+          submodules: false
+          lfs: false
+      - name: Exakten Quellstand ohne Git-Metadaten vorbereiten
+        shell: bash
+        env:
+          CANDIDATE_SHA: ${{ inputs.sha }}
+        run: |
+          [[ "$(git -C candidate rev-parse HEAD)" == "$CANDIDATE_SHA" ]]
+          git -C candidate ls-files --stage > "$RUNNER_TEMP/hotteai-candidate-modes"
+          if awk '$1 != "100644" && $1 != "100755" { found = 1 } END { exit !found }' "$RUNNER_TEMP/hotteai-candidate-modes"; then
+            printf '%s\n' 'Der Kandidat enthält symbolische Links oder Git-Submodule.' >&2
+            exit 1
+          fi
+          mkdir "$RUNNER_TEMP/hotteai-candidate"
+          (cd candidate && git ls-files -z | tar --null -T - -cf -) | tar -xf - -C "$RUNNER_TEMP/hotteai-candidate"
+          chmod -R a+rX "$RUNNER_TEMP/hotteai-candidate"
+      - name: Gepinnte Testumgebung bauen
+        run: docker build --tag hotteai-isolated-tests trusted/.github/hotteai-test
+      - name: Node-Regressionstests
+        run: bash trusted/.github/hotteai-test/run-isolated.sh node "$RUNNER_TEMP/hotteai-candidate" "$GITHUB_WORKSPACE/trusted/tests"
+      - name: Browser-Regressionstests
+        if: ${{ success() || failure() }}
+        run: bash trusted/.github/hotteai-test/run-isolated.sh browser "$RUNNER_TEMP/hotteai-candidate" "$GITHUB_WORKSPACE/trusted/tests"
