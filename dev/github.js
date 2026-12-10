@@ -446,14 +446,33 @@ export class GitHub {
     return { status: passed ? 'passed' : 'failed', runId: run.id, url, checks, log: [`GitHub Actions: ${run.conclusion}`, state, log].filter(Boolean).join('\n') };
   }
 
-  async writeTestStatus({ sha, status, url }) {
-    if (!['pending', 'success', 'failure'].includes(status)) throw new GitHubError('Ungültiger Status der Isolationstests.');
-    const context = TEST_STATUS;
-    const link = typeof url === 'string' && url.startsWith(`https://github.com/${this.repo}/actions/runs/`) ? url : undefined;
-    const current = await this.request(`/commits/${assertSha(sha)}/status?per_page=100`);
-    if (current.statuses.some(item => item.context === context && item.state === status && (item.target_url ?? undefined) === link)) return;
-    const description = { pending: 'Isolierte Tests ausstehend', success: 'Isolierte Tests bestanden', failure: 'Isolierte Tests fehlgeschlagen' }[status];
-    await this.request(`/statuses/${sha}`, { method: 'POST', body: { state: status, context, description, target_url: link } });
+    async writeTestStatus({ sha, status, url }) {
+    assertSha(sha);
+
+    if (status === 'pending') return;
+
+    if (!['success', 'failure'].includes(status)) {
+      throw new GitHubError('Ungültiger Teststatus.');
+    }
+
+    const current = await this.request(
+      `/commits/${sha}/status?per_page=100`
+    );
+
+    const verified = current.statuses?.find(
+      item => item.context === TEST_STATUS
+    );
+
+    if (
+      verified?.state !== status ||
+      verified?.creator?.login !== 'github-actions[bot]' ||
+      verified?.target_url !== url
+    ) {
+      throw new GitHubError(
+        'Unabhängige GitHub-Testbestätigung fehlt.',
+        409
+      );
+    }
   }
 
   async pullRequest({ branch, title, body, sha }) {
