@@ -1,0 +1,61 @@
+# Math Functions
+
+- **VERSION** – The current library version string.
+- **gcd(a, b)** – Returns the greatest common divisor of two `BigInt` integers using the Euclidean algorithm. Handles negative values and returns `1n` for both zero.
+- **rational(num, den = 1n)** – Creates a normalized rational number represented as a two‑element array `[numerator, denominator]`. Throws on zero denominator, normalizes sign, limits size, and reduces by the GCD.
+- **plus(a, b)** – Adds two rational numbers `a` and `b` and returns the resulting normalized rational.
+- **minus(a, b)** – Subtracts rational `b` from `a` by negating `b` and delegating to `plus`.
+- **times(a, b)** – Multiplies two rational numbers and returns the normalized result.
+- **divide(a, b)** – Divides rational `a` by `b` (i.e., multiplies by the reciprocal) and returns the normalized rational.
+- **decimal(strOrNumber)** – Parses a decimal string (or number) into a rational representation, handling optional exponent notation, size limits, and validation.
+- **resultString([n, d])** – Formats a rational `[n, d]` as a string: returns just the numerator when denominator is `1`, otherwise returns a fraction with an optional approximate decimal when possible.
+- **integerSqrt(n)** – Computes the integer square‑root of a non‑negative `BigInt` using binary search, returning the greatest integer `x` with `x*x ≤ n`.
+- **parseInterval(str)** – Parses a string describing a numeric interval (e.g., "[1,5)"), returning an object `{min, max, minOpen, maxOpen}` with `BigInt` bounds and openness flags.
+- **formatInterval({min, max, minOpen, maxOpen})** – Formats an interval object back into its string representation.
+- **range(start, end, step = 1n)** – Generates an array of `BigInt` values from `start` (inclusive) to `end` (exclusive) using the given step.
+- **sum(iterable)** – Calculates the sum of an iterable of rational numbers, returning a normalized rational.
+- **product(iterable)** – Calculates the product of an iterable of rational numbers, returning a normalized rational.
+- **pow(base, exponent)** – Raises a rational `base` to an integer exponent `exponent` (positive, zero, or negative) and returns the normalized result.
+- **factorial(n)** – Computes the factorial of a non‑negative integer `n` as a rational number.
+- **binomial(n, k)** – Computes the binomial coefficient "n choose k" as a rational, using an efficient multiplicative algorithm.
+- **choose(n, k)** – Alias for `binomial` (provided for compatibility).
+- **gcdArray(arr)** – Returns the greatest common divisor of an array of `BigInt` values.
+- **lcm(a, b)** – Returns the least common multiple of two `BigInt` integers.
+- **lcmArray(arr)** – Returns the LCM of an array of `BigInt` values.
+- **mod(a, b)** – Computes the mathematical modulus of `a` by `b` (always non‑negative).
+- **modInv(a, m)** – Returns the modular multiplicative inverse of `a` modulo `m`, throwing if none exists.
+- **crt(congruences)** – Solves a system of congruences using the Chinese Remainder Theorem, returning `{result, modulus}`.
+- **isPrime(n)** – Probabilistic primality test for a `BigInt` using Miller‑Rabin with deterministic bases for 64‑bit range.
+- **nextPrime(n)** – Finds the smallest prime greater than or equal to `n`.
+- **primeFactors(n)** – Returns an array of prime factor objects `{prime, exponent}` for the given `BigInt`.
+- **factorialPrimePower(n, p)** – Computes the exponent of prime `p` in `n!` (Legendre’s formula).
+- **binomialPrimePower(n, k, p)** – Computes the exponent of prime `p` in the binomial coefficient `C(n,k)`.
+- **gcdExtended(a, b)** – Extended Euclidean algorithm returning `{g, x, y}` such that `g = ax + by`.
+- **modPow(base, exponent, modulus)** – Efficient modular exponentiation (base^exponent mod modulus).
+- **isPerfectPower(n)** – Checks whether `n` can be expressed as `a^b` with `b > 1`.
+- **isPowerOfTwo(n)** – Returns `true` if `n` is a power of two.
+- **log2Floor(n)** – Returns the floor of the base‑2 logarithm of `n` as a `BigInt`.
+- **bitLength(n)** – Returns the number of bits required to represent `n`.
+- **toBinaryString(n)** – Returns a binary string representation of `n`.
+- **fromBinaryString(str)** – Parses a binary string (optionally prefixed with `0b`) into a `BigInt`.
+- **gcdBigInt(a, b)** – Alias for `gcd` (exposed for clarity).
+- **lcmBigInt(a, b)** – Alias for `lcm`.
+- **modBigInt(a, b)** – Alias for `mod`.
+- **modInvBigInt(a, m)** – Alias for `modInv`.
+- **crtBigInt(congruences)** – Alias for `crt`.
+- **isPrimeBigInt(n)** – Alias for `isPrime`.
+- **nextPrimeBigInt(n)** – Alias for `nextPrime`.
+- **primeFactorsBigInt(n)** – Alias for `primeFactors`.
+- **factorialBigInt(n)** – Alias for `factorial`.
+- **binomialBigInt(n, k)** – Alias for `binomial`.
+- **chooseBigInt(n, k)** – Alias for `choose`.
+- **modPowBigInt(base, exponent, modulus)** – Alias for `modPow`.
+- **gcdExtendedBigInt(a, b)** – Alias for `gcdExtended`.
+- **isPerfectPowerBigInt(n)** – Alias for `isPerfectPower`.
+- **isPowerOfTwoBigInt(n)** – Alias for `isPowerOfTwo`.
+- **log2FloorBigInt(n)** – Alias for `log2Floor`.
+- **bitLengthBigInt(n)** – Alias for `bitLength`.
+- **toBinaryStringBigInt(n)** – Alias for `toBinaryString`.
+- **fromBinaryStringBigInt(str)** – Alias for `fromBinaryString`.
+
+*All functions are exported from `math.js` and operate on `BigInt` or rational number representations.*
