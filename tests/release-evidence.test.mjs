@@ -51,6 +51,9 @@ test('manual release verifier rejects another test binding and a skipped browser
   data[runPath].display_title = `HotteAI dev ${nonce} ${sha}`;
   data[jobPath].jobs[0].steps.at(-1).conclusion = 'skipped';
   await assert.rejects(verifyReleaseEvidence(args, fixtureReader(data)), /nicht alle verpflichtenden Schritte/);
+  data[jobPath].jobs[0].steps.at(-1).conclusion = 'success';
+  data[jobPath].jobs[0].steps.push({name: 'Anwendungs-Build', conclusion: 'skipped'});
+  await assert.rejects(verifyReleaseEvidence(args, fixtureReader(data)), /nicht alle verpflichtenden Schritte/);
 });
 
 test('manual release verifier rejects a changed candidate tip, unlocked baseline, and mismatching backup tag', async () => {

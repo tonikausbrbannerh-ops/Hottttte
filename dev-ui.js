@@ -11,17 +11,24 @@ const PHASES = {
   queued: ['Wartet auf Start', 0], indexing: ['Quellcode wird erfasst', 1],
   planning: ['Entwicklungsplan entsteht', 2], coding: ['Code wird bearbeitet', 3],
   committing: ['Änderungen werden gesichert', 4], testing: ['Automatisierte Tests laufen', 5],
-  repairing: ['Testergebnis wird ausgewertet', 6], packaging: ['Release wird vorbereitet', 7],
+  repairing: ['Fehlerkorrektur wird geplant', 6], packaging: ['Release wird vorbereitet', 7],
   review: ['Bereit für deine Freigabe', 8], publishing: ['Pull Request wird erstellt', 8],
   approved: ['Pull Request erstellt', 9], restoring: ['Getesteter Stand wird wiederhergestellt', 4],
   paused: ['Angehalten'], blocked: ['Unterbrochen'], failed: ['Fehlgeschlagen']
 };
 const TESTS = {pending: 'Testlauf ausstehend oder aktiv', passed: 'Bestanden', failed: 'Fehlgeschlagen'};
+const TEST_CHECKS = {node: 'Node-Regressionstests', browser: 'Browser-Regressionstests', build: 'Build und Release-Prüfung'};
+const CHECK_RESULTS = {...TESTS, skipped: 'Übersprungen', unknown: 'Kein eindeutiges Ergebnis'};
 const FILE_STATES = {added: 'Neu', modified: 'Geändert', deleted: 'Entfernt'};
 const INACTIVE = new Set(['review', 'approved', 'paused', 'blocked', 'failed']);
 const EDITABLE = new Set(['review', 'paused', 'blocked', 'failed']);
 const REPO = 'https://github.com/tonikausbrbannerh-ops/Hottttte';
 const MAX_EDIT_BYTES = 512 * 1024;
+const STARTER_TASKS = [
+  ['Funktion ergänzen', 'Ergänze in HotteAI [gewünschte Funktion]. Prüfe zuerst [betroffener Bereich] und behalte die vorhandene Bedienung bei. Das Ergebnis soll [erwartetes Verhalten] ermöglichen. Ergänze einen passenden Regressionstest.'],
+  ['Fehler beheben', 'Behebe in HotteAI folgenden Fehler: [beobachtetes Verhalten]. Schritte: [Reproduktion]. Erwartetes Verhalten: [Ziel]. Prüfe die Ursache und ergänze einen Test für diesen Fall.'],
+  ['Tests ergänzen', 'Ergänze automatisierte Tests für [Funktion oder Ablauf] in HotteAI. Decke [wichtige Randfälle] ab und halte die Testbefehle und Ergebnisse fest.']
+];
 
 function readPreference(key) {
   try { return localStorage.getItem('hotteai-dev:' + key) || ''; } catch { return ''; }
@@ -162,6 +169,34 @@ export function initDevWorkspace({beforeOpen, askLocalModel, transcribeAgentAudi
   const highlight = elem('Highlight');
   const compact = matchMedia('(max-width: 1050px)');
   const paneIds = {overview: 'Overview', editor: 'Editor', diff: 'Diff', tests: 'Tests', history: 'History'};
+  elem('SummaryWrap').insertAdjacentHTML('beforebegin', `
+    <details id="devScope" open>
+      <summary>Betroffene Dateien</summary>
+      <p id="devScopeStatus" class="muted"></p>
+      <ul id="devScopePaths" class="dev-scope-list"></ul>
+    </details>`);
+  elem('TestStatus').insertAdjacentHTML('afterend', `
+    <ul id="devTestChecks" class="dev-scope-list" hidden></ul>
+    <p id="devReleaseStatus" class="muted"></p>`);
+  elem('RemoteChatTask').insertAdjacentHTML('beforebegin', `
+    <p id="devRemoteProgress" class="dev-coding-status dev-remote-progress" role="status" hidden></p>
+    <details id="devStarterTasks" class="dev-remote-card" open>
+      <summary>Vorlagen für Entwicklungsaufträge</summary>
+      <div id="devStarterOptions" class="row"></div>
+    </details>`);
+  elem('RemoteChatSummary').insertAdjacentHTML('afterend', `
+    <form id="devFeedbackForm" class="dev-remote-card" hidden>
+      <label class="field">Rückmeldung zu diesem Auftrag
+        <textarea id="devFeedbackText" rows="2" maxlength="1200" aria-describedby="devFeedbackHint"></textarea>
+      </label>
+      <p id="devFeedbackHint" class="muted">Der Entwicklungs-Worker speichert die Rückmeldung als Kontext für spätere Aufträge. Ein leeres Feld entfernt die Rückmeldung.</p>
+      <button id="devFeedbackSave" class="small" type="submit">Rückmeldung speichern</button>
+    </form>
+    <details id="devMemory" class="dev-remote-card">
+      <summary>Programmiergedächtnis</summary>
+      <p id="devMemoryStatus" class="muted" role="status"></p>
+      <ul id="devMemoryEntries" class="dev-memory-list"></ul>
+    </details>`);
   let mode = readPreference('mode') === 'github' ? 'github' : 'local';
   let origin = '';
   let token = '';
@@ -181,6 +216,11 @@ export function initDevWorkspace({beforeOpen, askLocalModel, transcribeAgentAudi
   let diffKey = '';
   let listKey = '';
   let revisionsKey = '';
+  let scopeKey = '';
+  let checksKey = '';
+  let memoryRequest = 0;
+  let feedbackJobId;
+  let savedFeedback = '';
   let generation = 0;
   let fileRequest = 0;
   let jobRequest = 0;
@@ -190,6 +230,20 @@ export function initDevWorkspace({beforeOpen, askLocalModel, transcribeAgentAudi
   let searchAbort;
   let highlightFrame;
   const localMode = () => mode === 'local';
+  const taskInput = elem('Task');
+  const feedbackInput = elem('FeedbackText');
+  for (const [label, template] of STARTER_TASKS) {
+    const starter = button(label, 'small');
+    starter.onclick = () => {
+      if (locked || (taskInput.value.trim() && !confirm('Den vorhandenen Auftragsentwurf durch die Vorlage ersetzen?'))) return;
+      taskInput.value = template;
+      resizeCodingPrompt(taskInput);
+      taskInput.focus({preventScroll: true});
+      const start = template.indexOf('[');
+      taskInput.setSelectionRange(start, template.indexOf(']', start) + 1);
+    };
+    elem('StarterOptions').append(starter);
+  }
   const selectedPreference = () => localMode() ? 'local-project' : 'selected:' + origin;
   const localAgent=initLocalAgentPanel({
     ask:askLocalModel,
@@ -278,6 +332,7 @@ export function initDevWorkspace({beforeOpen, askLocalModel, transcribeAgentAudi
     elem('Diagnostics').disabled = value;
     elem('Files').inert = value;
     elem('Panels').inert = value;
+    for (const starter of elem('StarterOptions').querySelectorAll('button')) starter.disabled = value;
     for (const id of ['ModeLocal', 'ModeGitHub', 'Projects', 'Jobs', 'ProjectZipOpen']) elem(id).disabled = value;
     elem('FolderOpen').disabled = value || !('webkitdirectory' in elem('FolderInput'));
   }
@@ -308,6 +363,7 @@ export function initDevWorkspace({beforeOpen, askLocalModel, transcribeAgentAudi
       const result = await response.json().catch(() => ({}));
       if (response.status === 401 || response.status === 403) throw Error('Entwicklungszugang abgelehnt. Prüfe Adresse und Zugangscode.');
       if (response.status === 404 && path === '') throw Error('Auf diesem Worker ist die Entwicklungs-API nicht eingerichtet.');
+      if (response.status === 404 && path === '/memory') throw Error('Dieser Entwicklungs-Worker unterstützt das Programmiergedächtnis noch nicht.');
       throw Error(typeof result.error === 'string' ? result.error : result.message || 'Anfrage fehlgeschlagen (HTTP ' + response.status + ').');
     } catch (error) {
       if (error.name === 'AbortError') throw Error('Der Entwicklungs-Worker hat nicht rechtzeitig geantwortet.');
@@ -452,6 +508,8 @@ export function initDevWorkspace({beforeOpen, askLocalModel, transcribeAgentAudi
     for (const id of ['Approve', 'Resume', 'Zip']) elem(id).disabled = locked || Boolean(job?.busy);
     elem('Stop').disabled = locked;
     elem('Rollback').hidden = !editable || elem('RollbackSha').options.length < 2;
+    feedbackInput.disabled = locked || Boolean(job?.busy);
+    elem('FeedbackSave').disabled = feedbackInput.disabled || feedbackInput.value.trim() === savedFeedback;
   }
 
   function renderHistory(data) {
@@ -521,6 +579,117 @@ export function initDevWorkspace({beforeOpen, askLocalModel, transcribeAgentAudi
     elem('RepositorySetup').hidden = metadata.configured !== false;
   }
 
+  function renderScope(data) {
+    const changed = (data.files || []).filter(file => FILE_STATES[file.status]);
+    const planned = data.scope?.paths || [];
+    const completed = Math.min(Math.max(0, data.scope?.completed || 0), planned.length);
+    const key = JSON.stringify([planned, completed, changed.map(file => [file.path, file.status])]);
+    if (key === scopeKey) return;
+    scopeKey = key;
+    const status = [
+      planned.length ? completed + ' von ' + planned.length + ' geplanten Dateien bearbeitet' : '',
+      changed.length ? changed.length + (changed.length === 1 ? ' Datei mit Änderungen' : ' Dateien mit Änderungen') : ''
+    ].filter(Boolean);
+    setText(elem('ScopeStatus'), status.join(' · ') || 'Betroffene Dateien erscheinen nach der Planung.');
+    const byPath = new Map(changed.map(file => [file.path, FILE_STATES[file.status]]));
+    const paths = [...new Set([...planned, ...byPath.keys()])];
+    elem('ScopePaths').replaceChildren(...paths.map((path, index) => {
+      const item = document.createElement('li');
+      const name = document.createElement('code');
+      name.textContent = path;
+      const label = byPath.get(path) || (index < completed ? 'Bearbeitung abgeschlossen' : 'Geplant');
+      item.append(name, ' · ' + label);
+      return item;
+    }));
+    elem('ScopePaths').hidden = paths.length === 0;
+  }
+
+  function renderChecks(data) {
+    const test = data.test;
+    const sameCommit = !test?.sha || test.sha === data.sha;
+    let status = sameCommit ? TESTS[test?.status] : '';
+    if (sameCommit && test?.status === 'pending') {
+      status = {
+        status: 'Testlauf wird vorbereitet.',
+        dispatch: 'Testlauf wartet auf den Start in GitHub Actions.',
+        poll: 'Testlauf in GitHub Actions gestartet.',
+        record: 'Ergebnis des Testlaufs wird gespeichert.'
+      }[test.stage] || status;
+    }
+    if (test?.status !== 'pending' && status && test.sha) status += ' · Commit ' + test.sha.slice(0, 12);
+    setText(elem('TestStatus'), status || 'Für diesen Stand liegt kein abgeschlossenes Testergebnis vor.');
+    const checks = sameCommit ? (test?.checks || []).filter(check => TEST_CHECKS[check.name] && CHECK_RESULTS[check.status]) : [];
+    const key = JSON.stringify(checks);
+    if (key !== checksKey) {
+      checksKey = key;
+      const list = elem('TestChecks');
+      list.replaceChildren(...checks.map(check => {
+        const item = document.createElement('li');
+        item.textContent = TEST_CHECKS[check.name] + ' · ' + CHECK_RESULTS[check.status];
+        return item;
+      }));
+      list.hidden = !checks.length;
+    }
+    const phase = data.phase;
+    const release = phase === 'packaging' ? 'Release-Paket wird erstellt und mit dem getesteten Stand abgeglichen.'
+      : sameCommit && test?.status === 'passed' && ['review', 'publishing', 'approved'].includes(phase)
+        ? 'Release-Paket für den getesteten Stand verfügbar.'
+        : 'Release-Paket wird nach erfolgreicher Prüfung erstellt.';
+    setText(elem('ReleaseStatus'), release);
+  }
+
+  function renderFeedback(data) {
+    const feedback = typeof data?.feedback === 'string' ? data.feedback : '';
+    if (data?.id !== feedbackJobId || feedbackInput.value === savedFeedback) feedbackInput.value = feedback;
+    feedbackJobId = data?.id;
+    savedFeedback = feedback;
+    elem('FeedbackForm').hidden = typeof data?.feedback !== 'string' || !['passed', 'failed'].includes(data.test?.status);
+  }
+
+  function renderDevelopmentMemory(entries) {
+    const records = entries.map(entry => {
+      const item = document.createElement('li');
+      const record = document.createElement('details');
+      const heading = document.createElement('summary');
+      heading.textContent = entry.task;
+      record.append(heading);
+      const info = document.createElement('p');
+      info.className = 'muted';
+      info.textContent = [entry.version && 'Version ' + entry.version, TESTS[entry.testStatus],
+        dateLabel(entry.updated)].filter(Boolean).join(' · ');
+      if (info.textContent) record.append(info);
+      for (const [label, text] of [
+        ['Entwicklungsplan', Array.isArray(entry.plan) ? entry.plan.join('\n') : ''],
+        ['Ergebnis', entry.summary], ['Rückmeldung', entry.feedback],
+        ['Betroffene Dateien', Array.isArray(entry.paths) ? entry.paths.join(', ') : ''],
+        ['Testfehler', Array.isArray(entry.failures) ? entry.failures.join('\n') : '']
+      ]) {
+        if (!text) continue;
+        const textBlock = document.createElement('p');
+        const title = document.createElement('strong');
+        title.textContent = label;
+        textBlock.append(title, '\n' + text);
+        record.append(textBlock);
+      }
+      item.append(record);
+      return item;
+    });
+    elem('MemoryEntries').replaceChildren(...records);
+    setText(elem('MemoryStatus'), entries.length ? '' : 'Für dieses Repository sind noch keine Erfahrungen gespeichert.');
+  }
+
+  async function loadDevelopmentMemory() {
+    if (!token || localMode() || !dialog.open || !elem('Memory').open) return;
+    const sequence = ++memoryRequest;
+    if (!elem('MemoryEntries').childElementCount) setText(elem('MemoryStatus'), 'Programmiergedächtnis wird geladen …');
+    try {
+      const {entries} = await request('/memory');
+      if (sequence === memoryRequest && !localMode()) renderDevelopmentMemory(entries);
+    } catch (error) {
+      if (sequence === memoryRequest && !localMode()) setText(elem('MemoryStatus'), error.message);
+    }
+  }
+
   function renderJob(data) {
     const oldJob = job;
     job = data;
@@ -531,6 +700,10 @@ export function initDevWorkspace({beforeOpen, askLocalModel, transcribeAgentAudi
     elem('RemoteChatTask').hidden = !data?.task;
     setText(elem('RemoteChatSummary'), data?.summary);
     elem('RemoteChatSummary').hidden = !data?.summary;
+    elem('RemoteProgress').hidden = !data;
+    if (!data) elem('StarterTasks').open = true;
+    else if (oldJob?.id !== data.id) elem('StarterTasks').open = false;
+    renderFeedback(data);
     renderLayout();
     if (!data) {
       updateControls();
@@ -540,6 +713,7 @@ export function initDevWorkspace({beforeOpen, askLocalModel, transcribeAgentAudi
     const attempt = data.attempt ? ' · Versuch ' + data.attempt : '';
     setText(elem('JobTitle'), data.task);
     setText(elem('ProgressLabel'), label + attempt);
+    setText(elem('RemoteProgress'), label + attempt);
     elem('Progress').value = progress ?? PHASES[data.resumePhase]?.[1] ?? (oldJob ? elem('Progress').value : 0);
     setText(elem('Version'), [data.version && 'Ausgangsversion ' + data.version, data.branch,
       data.sha && 'Commit ' + data.sha.slice(0, 12)].filter(Boolean).join(' · '));
@@ -554,10 +728,11 @@ export function initDevWorkspace({beforeOpen, askLocalModel, transcribeAgentAudi
     });
     elem('Plan').replaceChildren(...items);
     elem('PlanEmpty').hidden = Boolean(plan.length);
+    renderScope(data);
     setText(elem('Summary'), data.summary);
     elem('SummaryWrap').hidden = !data.summary;
     githubLink(elem('TestUrl'), data.test?.url);
-    setText(elem('TestStatus'), TESTS[data.test?.status] || 'Für diesen Stand liegt kein abgeschlossenes Testergebnis vor.');
+    renderChecks(data);
     setText(elem('TestLog'), data.test?.log);
     elem('TestLog').hidden = !data.test?.log;
     const logs = (data.logs || []).map(log => [dateLabel(log.at), log.level?.toUpperCase(), log.message].filter(Boolean).join(' · '));
@@ -695,6 +870,7 @@ export function initDevWorkspace({beforeOpen, askLocalModel, transcribeAgentAudi
     if(!local)void localAgent.setProject(null);
     elem('ModeLocal').setAttribute('aria-pressed', String(local));
     elem('ModeGitHub').setAttribute('aria-pressed', String(!local));
+    setText(elem('ViewEditor'), local ? 'Code-Editor' : 'Auftrag & Code');
     elem('Connect').hidden = local || Boolean(token);
     elem('Workspace').hidden = !local && !token;
     elem('LocalSidebar').hidden = elem('LocalDetails').hidden = !local;
@@ -713,6 +889,7 @@ export function initDevWorkspace({beforeOpen, askLocalModel, transcribeAgentAudi
     clearTimeout(timer);
     generation++;
     listRequest++;
+    memoryRequest++;
     mode = next;
     surface = 'editor';
     mobileFilesOpen = true;
@@ -721,7 +898,10 @@ export function initDevWorkspace({beforeOpen, askLocalModel, transcribeAgentAudi
     resetSelection('');
     notice();
     if (localMode()) void run(() => loadLocalList(true));
-    else if (token) void run(() => loadList(true));
+    else if (token) void run(async () => {
+      await loadList(true);
+      void loadDevelopmentMemory();
+    });
   }
 
   function download(blob, name) {
@@ -786,11 +966,15 @@ export function initDevWorkspace({beforeOpen, askLocalModel, transcribeAgentAudi
   function disconnect() {
     generation++;
     listRequest++;
+    memoryRequest++;
     clearTimeout(timer);
     selectJob('', false);
     listKey = '';
     origin = token = '';
     devWorkerVersion = null;
+    elem('Memory').open = false;
+    elem('MemoryEntries').replaceChildren();
+    setText(elem('MemoryStatus'), '');
     elem('Token').value = '';
     renderRepository(undefined);
     renderMode();
@@ -806,7 +990,10 @@ export function initDevWorkspace({beforeOpen, askLocalModel, transcribeAgentAudi
     renderLayout();
     localAgent.refresh?.();
     if (localMode()) void run(() => loadLocalList(!activeId));
-    else if (token) void run(() => loadList());
+    else if (token) void run(async () => {
+      await loadList();
+      void loadDevelopmentMemory();
+    });
   };
   elem('ModeLocal').onclick = () => changeMode('local');
   elem('ModeGitHub').onclick = () => changeMode('github');
@@ -850,6 +1037,7 @@ export function initDevWorkspace({beforeOpen, askLocalModel, transcribeAgentAudi
   });
   dialog.addEventListener('close', () => {
     clearTimeout(timer);
+    memoryRequest++;
     localAgent.close?.();
   });
   elem('Connect').onsubmit = event => {
@@ -872,7 +1060,10 @@ export function initDevWorkspace({beforeOpen, askLocalModel, transcribeAgentAudi
     disconnect();
     elem('Token').focus();
   };
-  elem('Refresh').onclick = () => void run(() => loadList());
+  elem('Refresh').onclick = () => void run(async () => {
+    await loadList();
+    void loadDevelopmentMemory();
+  });
   elem('RepositoryVerify').onclick = () => void run(async () => {
     const {repository: metadata} = await request('/repository');
     renderRepository(metadata);
@@ -903,6 +1094,18 @@ export function initDevWorkspace({beforeOpen, askLocalModel, transcribeAgentAudi
       renderJob(created);
       await loadList();
     });
+  };
+  elem('Memory').addEventListener('toggle', () => { void loadDevelopmentMemory(); });
+  feedbackInput.oninput = updateControls;
+  elem('FeedbackForm').onsubmit = event => {
+    event.preventDefault();
+    const text = feedbackInput.value.trim();
+    if (locked || localMode() || job?.busy || elem('FeedbackForm').hidden || text === savedFeedback) return;
+    void run(async () => {
+      await command('feedback', {text});
+      feedbackInput.value = savedFeedback;
+      void loadDevelopmentMemory();
+    }, text ? 'Rückmeldung gespeichert.' : 'Rückmeldung entfernt.');
   };
   elem('Jobs').onchange = event => {
     if (locked || !discardChanges()) { elem('Jobs').value = activeId; return; }

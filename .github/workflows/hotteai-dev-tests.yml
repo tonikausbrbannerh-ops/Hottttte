@@ -71,7 +71,15 @@ jobs:
           (cd candidate && git ls-files -z | tar --null -T - -cf -) | tar -xf - -C "$RUNNER_TEMP/hotteai-candidate"
           chmod -R a+rX "$RUNNER_TEMP/hotteai-candidate"
       - name: Gepinnte Testumgebung bauen
-        run: docker build --tag hotteai-isolated-tests trusted/.github/hotteai-test
+        shell: bash
+        run: |
+          context="$RUNNER_TEMP/hotteai-test-image"
+          mkdir "$context"
+          cp trusted/.github/hotteai-test/{Dockerfile,requirements.txt,verify-node.mjs,build-candidate.py} "$context/"
+          cp trusted/{package.json,package-lock.json,wrangler.json,wrangler.dev.json} trusted/scripts/release.py "$context/"
+          docker build --tag hotteai-isolated-tests "$context"
+      - name: Anwendungs-Build
+        run: bash trusted/.github/hotteai-test/run-isolated.sh build "$RUNNER_TEMP/hotteai-candidate" "$GITHUB_WORKSPACE/trusted/tests"
       - name: Node-Regressionstests
         run: bash trusted/.github/hotteai-test/run-isolated.sh node "$RUNNER_TEMP/hotteai-candidate" "$GITHUB_WORKSPACE/trusted/tests"
       - name: Browser-Regressionstests

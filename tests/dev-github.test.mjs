@@ -60,18 +60,33 @@ test('GitHub passing status requires the correlated run and both executed check 
   const step = name => ({ name, conclusion: 'success' });
   const node = step('Node-Regressionstests');
   const browser = step('Browser-Regressionstests');
+  const build = step('Anwendungs-Build');
   const result = steps => ({ jobs: [{ name: 'Isolierte HotteAI-Tests', conclusion: 'success', steps }] });
   const done = requests(mock, [
     { path: '/actions/runs/8', response: { ...run, head_sha: 'd'.repeat(40) } },
     { path: '/actions/runs/8', response: run },
     { path: '/actions/runs/8/attempts/1/jobs', response: result([node, { ...browser, conclusion: 'skipped' }]) },
     { path: '/actions/runs/8', response: run },
-    { path: '/actions/runs/8/attempts/1/jobs', response: result([node, browser]) }
+    { path: '/actions/runs/8/attempts/1/jobs', response: result([node, browser]) },
+    { path: '/actions/runs/8', response: run },
+    { path: '/actions/runs/8/attempts/1/jobs', response: result([{ ...build, conclusion: 'timed_out' }, node, browser]) },
+    { path: '/actions/runs/8', response: run },
+    { path: '/actions/runs/8/attempts/1/jobs', response: result([build, node, browser]) }
   ]);
   const test = { ...candidate, runId: 8 };
   await assert.rejects(() => git.pollTests(test), { name: 'GitHubError', status: 409 });
-  assert.equal((await git.pollTests(test)).status, 'failed');
-  assert.equal((await git.pollTests(test)).status, 'passed');
+  const skipped = await git.pollTests(test);
+  assert.equal(skipped.status, 'failed');
+  assert.deepEqual(skipped.checks, [{name: 'node', status: 'passed'}, {name: 'browser', status: 'skipped'}]);
+  const legacy = await git.pollTests(test);
+  assert.equal(legacy.status, 'passed');
+  assert.deepEqual(legacy.checks, [{name: 'node', status: 'passed'}, {name: 'browser', status: 'passed'}]);
+  const rejected = await git.pollTests(test);
+  assert.equal(rejected.status, 'failed');
+  assert.deepEqual(rejected.checks[0], {name: 'build', status: 'failed'});
+  const current = await git.pollTests(test);
+  assert.equal(current.status, 'passed');
+  assert.deepEqual(current.checks[0], {name: 'build', status: 'passed'});
   done();
 });
 
@@ -92,11 +107,12 @@ test('GitHub verifies the approved candidate branch again after creating its use
 
 test('GitHub writes reject protected paths and stop before sending an unapproved test invocation', async ({ mock }) => {
   const done = requests(mock, []);
-  for (const path of ['dev-worker.js', 'dev/jobs.js', '.github/workflows/a.yml', '.gitattributes', 'wrangler.dev.json', 'package.json', 'x/package-lock.json', '.env.local', 'a/../b']) {
+  for (const path of ['dev-worker.js', 'dev/jobs.js', '.github/workflows/a.yml', 'test-service/server.py', 'scripts/release.py',
+    '.gitattributes', 'wrangler.dev.json', 'package.json', 'x/package-lock.json', '.env.local', 'a/../b']) {
     assert.equal(canEditPath(path), false, path);
     await assert.rejects(() => git.commit({ id: 'test-1', base, changes: [{ path, content: 'blocked' }], message: 'Test' }), GitHubError);
   }
-  assert.equal(canEditPath('src/feature.js'), true);
+  for (const path of ['src/feature.js', 'index.html', 'worker.js', 'sw.js', 'tests/browser.py']) assert.equal(canEditPath(path), true, path);
   const disabled = new GitHub({ DEV_GITHUB_TOKEN: 'test-token' });
   await assert.rejects(() => disabled.startTests(candidate), { name: 'GitHubError', status: 503 });
   done();
