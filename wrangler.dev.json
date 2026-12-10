@@ -5,6 +5,9 @@
   "compatibility_flags": ["fetch_redirect_error"],
   "workers_dev": true,
   "keep_vars": true,
+  "ai": {
+    "binding": "AI"
+  },
   "durable_objects": {
     "bindings": [{"name": "DEV_JOBS", "class_name": "DevelopmentJobs"}]
   },
