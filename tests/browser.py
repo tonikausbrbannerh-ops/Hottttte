@@ -312,7 +312,7 @@ class BrowserRegression(unittest.TestCase):
                             'body': event('error', failure, status=status)}
 
                 self.chat_response = fail
-                if not self.chat_requests():
+                if len(self.requests) == 0:
                     self.open()
                 else:
                     self.page.locator('#newChat').click()
