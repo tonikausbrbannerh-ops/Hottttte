@@ -1,5 +1,15 @@
 # Prüfbericht für HotteAI 4.3.2
 
+## Selbstentwicklung auf Basis von Pull Request 2
+
+- Ausgangspunkt für den Programmieragenten ist der veröffentlichte 4.3.2-Stand `83dcd6c` aus Pull Request 2. Die Tests des bisherigen Sprachrelease sind weiter unten dokumentiert.
+- Die vollständige Node-Suite bestand mit 127 Tests. Die Chromium-Hauptsuite bestand mit 21 Tests.
+- Die Bedienung des GitHub-Programmierbereichs wurde in Chromium mit einer lokalen Test-API geprüft. Eine Vorlage füllt nur den Eingabeentwurf. Die Ansicht zeigt die gemeldeten Build- und Testergebnisse. Rückmeldungen überstehen einen Neuladevorgang und werden erst nach ausdrücklichem Speichern übernommen.
+- Der Abnahmetest führt den vertrauenswürdigen Node-Runner in einer netzlosen Bubblewrap-Umgebung aus. Die erste Änderung an `math.js` scheitert an einer Assertion. Die Testdiagnose geht in die Reparatur ein. Die zweite Revision besteht, erscheint im ZIP und wird erst nach manueller Freigabe als Pull Request angeboten. Die Testadapter ersetzen Modell und GitHub. Separat geprüft sind die Speicherung nach Neustart und der Einsatz relevanter Erinnerung im nächsten Auftrag.
+- Der neue Build-Helfer erzeugte lokal mit der festgelegten Wrangler-Version die Pages-Dateien und beide Worker-Bundles. Eine abweichende Worker-Build-Konfiguration wurde abgewiesen. Der gehostete Actions-Workflow und ein echter Modellauftrag bis zu einem GitHub-Pull-Request stehen aus. Die GitHub-Anmeldung dieser Umgebung wurde mit HTTP 401 abgelehnt.
+
+## Vorheriger Sprachrelease
+
 Ausgangspunkt ist der veröffentlichte Git-Stand `df0a45e` mit HotteAI 4.3.1. Die bisherigen Release-Änderungen sind im Änderungsverlauf dokumentiert. [Änderungsverlauf](CHANGELOG.md)
 
 ## Build und Regressionen

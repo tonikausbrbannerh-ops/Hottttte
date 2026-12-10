@@ -1,5 +1,10 @@
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import {test} from 'node:test';
+import { fileURLToPath } from 'node:url';
 import worker from '../dev-worker.js';
 import {DevelopmentJobs} from '../dev/jobs.js';
 import {CodingModelError} from '../dev/models.js';
@@ -68,7 +73,7 @@ class MemoryStorage {
   }
 }
 
-function fixture({outcomes = ['passed'], quotaOnce = false, skipFile = false} = {}) {
+function fixture({outcomes = ['passed'], quotaOnce = false, skipFile = false, executeCandidate} = {}) {
   const storage = new MemoryStorage();
   const branches = new Map();
   const snapshots = new Map();
@@ -137,7 +142,12 @@ function fixture({outcomes = ['passed'], quotaOnce = false, skipFile = false} = 
       assert.equal(branches.get(branch), candidateSha);
       assert.ok(nonce);
       const runId = testRuns.size + 1;
-      testRuns.set(candidateSha, {runId, nonce, status: outcomes[runId - 1] || 'failed', read: false});
+      const status = outcomes[runId - 1] || 'failed';
+      const log = status === 'passed' ? 'Node: 8 bestanden.' : 'AssertionError: expected 42';
+      const result = executeCandidate
+        ? await executeCandidate(await this.readFile(snapshots.get(candidateSha).files[0].sha))
+        : {status, log};
+      testRuns.set(candidateSha, {runId, nonce, ...result, read: false});
       events.push({type: 'dispatch', sha: candidateSha, nonce, runId});
       return runId;
     }
@@ -149,9 +159,7 @@ function fixture({outcomes = ['passed'], quotaOnce = false, skipFile = false} = 
       if (runId != null) assert.equal(runId, run.runId);
       const result = {status: run.read ? run.status : 'pending', runId: run.runId,
         url: `https://github.com/test/repo/actions/runs/${run.runId}`};
-      if (result.status !== 'pending') {
-        result.log = result.status === 'passed' ? 'Node: 8 bestanden.' : 'AssertionError: expected 42';
-      }
+      if (result.status !== 'pending') result.log = run.log;
       run.read = true;
       events.push({type: 'poll', sha: candidateSha, status: result.status});
       return result;
@@ -216,8 +224,8 @@ function fixture({outcomes = ['passed'], quotaOnce = false, skipFile = false} = 
     return (await response.json()).job;
   }
 
-  async function create() {
-    const response = await call(root, {body: {task: 'Ändere die Konstante in math.js und prüfe das Projekt.'}});
+  async function create(task = 'Ändere die Konstante in math.js und prüfe das Projekt.') {
+    const response = await call(root, {body: {task}});
     assert.ok(response.ok, `create returned ${response.status}: ${response.ok ? '' : await response.text()}`);
     const {job} = await response.json();
     assert.ok(job.id);
@@ -535,3 +543,122 @@ test('editing and restoring an earlier tested tree each require a new GitHub tes
     [original.sha, changed.sha, restored.sha]);
   assert.equal(dev.events.some(event => event.type === 'pr'), false);
 });
+
+test('completed-job feedback is protected, survives a restart and informs related planning only', async () => {
+  const dev = fixture();
+  const id = await dev.create();
+  const feedbackPath = `${root}/jobs/${id}/feedback`;
+  const memoryPath = root + '/memory';
+  const feedback = 'Bei Konstante und Releasevertrag zuerst Grenzwerte prüfen.';
+  assert.equal((await dev.call(memoryPath, {accessToken: null})).status, 401);
+  assert.equal((await dev.call(feedbackPath, {body: {text: feedback}})).status, 409);
+
+  const review = await dev.until(id, job => job.phase === 'review');
+  assert.equal((await dev.call(feedbackPath, {body: {text: 'x'.repeat(1201)}})).status, 400);
+  const saved = await dev.call(feedbackPath, {body: {text: `${feedback} ${githubToken}`}});
+  assert.equal(saved.status, 200);
+  assert.equal((await saved.text()).includes(githubToken), false);
+
+  dev.reboot();
+  const memory = await dev.call(memoryPath);
+  assert.equal(memory.status, 200);
+  const {entries} = await memory.json();
+  assert.equal(entries.length, 1);
+  assert.equal(entries[0].id, id);
+  assert.equal(entries[0].sha, review.sha);
+  assert.equal(entries[0].testStatus, 'passed');
+  assert.deepEqual(entries[0].paths, [pathname]);
+  assert.ok(entries[0].feedback.startsWith(feedback));
+  assert.equal(JSON.stringify(entries).includes(githubToken), false);
+
+  const related = await dev.create('Berücksichtige den Releasevertrag für die Konstante in math.js.');
+  await dev.until(related, job => job.phase === 'coding');
+  const relatedPlan = dev.events.filter(event => event.stage === 'planning').at(-1).input;
+  assert.ok(relatedPlan.lessons.some(lesson => lesson.feedback.startsWith(feedback)));
+  assert.equal((await dev.call(`${root}/jobs/${related}/stop`, {body: {}})).status, 200);
+
+  const unrelated = await dev.create('Dokumentiere die Wintersichtbarkeit des Sternbilds Orion.');
+  await dev.until(unrelated, job => job.phase === 'coding');
+  const unrelatedPlan = dev.events.filter(event => event.stage === 'planning').at(-1).input;
+  assert.deepEqual(unrelatedPlan.lessons || [], []);
+});
+
+// Optional local acceptance: HOTTEAI_TEST_ISOLATED=1 node --test tests/dev-jobs.test.mjs
+if (process.env.HOTTEAI_TEST_ISOLATED === '1') {
+  const trustedRunner = fileURLToPath(new URL('../.github/hotteai-test/verify-node.mjs', import.meta.url));
+
+  async function executeCandidate(content) {
+    const folder = await mkdtemp(join(tmpdir(), 'hotteai-acceptance-'));
+    try {
+      const candidate = join(folder, 'candidate');
+      const trusted = join(folder, 'trusted');
+      await mkdir(join(candidate, 'tests'), {recursive: true});
+      await mkdir(trusted);
+      await writeFile(join(candidate, pathname), content);
+      await writeFile(join(trusted, 'answer.test.mjs'), `
+import assert from 'node:assert/strict';
+import {test} from 'node:test';
+import {answer} from '../math.js';
+
+test('answer follows the release contract', () => {
+  assert.equal(answer, 2, 'The release must provide answer 2');
+});
+`);
+      // The workflow's trusted runner exercises only files mounted for this candidate.
+      const result = spawnSync('bwrap', [
+        '--unshare-all', '--new-session', '--die-with-parent', '--clearenv', '--cap-drop', 'ALL',
+        '--ro-bind', '/usr/lib', '/usr/lib', '--ro-bind', '/usr/lib64', '/usr/lib64',
+        '--symlink', 'usr/lib', '/lib', '--symlink', 'usr/lib64', '/lib64',
+        '--proc', '/proc', '--dev', '/dev', '--tmpfs', '/tmp',
+        '--ro-bind', process.execPath, '/node', '--ro-bind', trustedRunner, '/runner.mjs',
+        '--ro-bind', candidate, '/tmp/project', '--ro-bind', trusted, '/tmp/project/tests',
+        '--chdir', '/tmp/project', '/node', '/runner.mjs'
+      ], {encoding: 'utf8', timeout: 15_000, maxBuffer: 128_000});
+      assert.ifError(result.error);
+      assert.match(result.stdout, /^ℹ tests 1$/m, result.stderr);
+      assert.ok([0, 1].includes(result.status), result.stderr);
+      return {status: result.status === 0 ? 'passed' : 'failed', log: result.stdout};
+    } finally {
+      await rm(folder, {recursive: true, force: true});
+    }
+  }
+
+  test('isolated self-development repairs a real failed test before packaging and approving its exact SHA', async () => {
+    const dev = fixture({executeCandidate});
+    const id = await dev.create();
+    const jobPath = `${root}/jobs/${id}`;
+    const firstTest = await dev.until(id, job => job.phase === 'testing' &&
+      dev.events.some(event => event.type === 'dispatch'));
+    const premature = await dev.call(`${jobPath}/approve`, {body: {}});
+    assert.equal(premature.status, 409);
+
+    const review = await dev.until(id, job => job.phase === 'review' || job.phase === 'failed');
+    assert.equal(review.phase, 'review', JSON.stringify(review.logs));
+    const repair = dev.events.find(event => event.type === 'model' && event.stage === 'repairing');
+    assert.ok(repair);
+    assert.match(JSON.stringify(repair.input), /The release must provide answer 2/);
+    assert.notEqual(review.sha, firstTest.sha);
+    assert.equal(review.test.sha, review.sha);
+    assert.match(review.test.log, /^ℹ pass 1$/m);
+    assert.deepEqual(dev.events.filter(event => event.type === 'commit-status'), [
+      {type: 'commit-status', sha: firstTest.sha, status: 'pending'},
+      {type: 'commit-status', sha: firstTest.sha, status: 'failure'},
+      {type: 'commit-status', sha: review.sha, status: 'pending'},
+      {type: 'commit-status', sha: review.sha, status: 'success'},
+    ]);
+    assert.equal(dev.events.some(event => event.type === 'pr'), false);
+    const archive = await dev.call(`${jobPath}/zip`);
+    assert.equal(archive.status, 200);
+    assert.match(archive.headers.get('Content-Disposition'), new RegExp(review.sha.slice(0, 12)));
+    const zip = Buffer.from(await archive.arrayBuffer());
+    assert.ok(zip.includes(Buffer.from(baseline.replace('answer = 0', 'answer = 2'))));
+    assert.ok(zip.includes(Buffer.from('Kandidat: ' + review.sha)));
+    assert.equal(zip.includes(Buffer.from('Kandidat: ' + firstTest.sha)), false);
+
+    const approved = await dev.call(`${jobPath}/approve`, {body: {}});
+    assert.ok(approved.ok);
+    const published = await dev.until(id, job => job.phase === 'approved');
+    assert.equal(published.pr.number, 7);
+    assert.deepEqual(dev.events.filter(event => event.type === 'pr'), [{type: 'pr', sha: review.sha}]);
+  });
+}

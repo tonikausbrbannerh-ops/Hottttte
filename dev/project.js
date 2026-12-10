@@ -8,6 +8,9 @@ const MAX_CHANGES = 24;
 // Keep each scan below the free Workers subrequest limit, including its frontend proxy.
 const MAX_INDEX_READS = 44;
 const MAX_SEARCH_READS = 44;
+const MAX_SOURCE_SEARCH_READS = 8;
+const MAX_SOURCE_LOOKUPS = 2;
+const SOURCE_LIST_PAGE = 24;
 const MAX_ZIP_BLOB_READS = 38;
 const MAX_ZIP_BYTES = 24 * MiB;
 const MAX_ZIP_FILES = 4000;
@@ -45,10 +48,11 @@ export function isEditable(path) {
     path.toLowerCase() !== REPORT_PATH.toLowerCase();
 }
 
-export function redactForModel(text) {
+export function redactForModel(text, { preserveLines = false } = {}) {
   return text
     .replace(/\b(?:gh[pousr]_[A-Za-z0-9_]{20,}|github_pat_[A-Za-z0-9_]{20,})\b/gu, '[GitHub-Zugang entfernt]')
-    .replace(/-----BEGIN [^-\r\n]*PRIVATE KEY-----[\s\S]*?-----END [^-\r\n]*PRIVATE KEY-----/gu, '[Privater Schlüssel entfernt]')
+    .replace(/-----BEGIN [^-\r\n]*PRIVATE KEY-----[\s\S]*?-----END [^-\r\n]*PRIVATE KEY-----/gu, key =>
+      '[Privater Schlüssel entfernt]' + (preserveLines ? (key.match(/\r?\n/gu) || []).join('') : ''))
     .replace(/\bhttps?:\/\/[^\s/@:]+:[^\s/@]+@/gu, 'https://[Zugang entfernt]@');
 }
 
@@ -200,11 +204,7 @@ export async function projectIndex(git, base) {
   };
 }
 
-export async function searchProject(git, base, changes, query) {
-  if (typeof query !== 'string' || !query.trim() || query.length > 160) {
-    throw new ProjectError('Der Suchbegriff muss 1 bis 160 Zeichen enthalten.');
-  }
-  const search = query.trim().toLowerCase();
+function workingFiles(base, changes) {
   const files = new Map(publicFiles(base.files).map(file => [file.path, file]));
   for (const change of changes) {
     if (change.content === null) {
@@ -213,16 +213,30 @@ export async function searchProject(git, base, changes, query) {
       files.set(change.path, { path: change.path, size: encoder.encode(change.content).length, changed: true });
     }
   }
-  const matchingPaths = [...files.keys()].filter(path => path.toLowerCase().includes(search));
-  const matches = matchingPaths.slice(0, 100).map(path => ({ path }));
-  const readable = [...files.values()].filter(file =>
-    isRegular(file) && file.size <= MAX_FILE_BYTES && (file.changed || isTextPath(file.path))
-  ).sort((a, b) => Number(b.path.toLowerCase().includes(search)) - Number(a.path.toLowerCase().includes(search)));
-  const results = await batches(readable.slice(0, MAX_SEARCH_READS), async ({ path }) => {
+  return files;
+}
+
+function searchLiteral(query) {
+  if (typeof query !== 'string' || !query.trim() || query.length > 160) {
+    throw new ProjectError('Der Suchbegriff muss 1 bis 160 Zeichen enthalten.');
+  }
+  return query.trim();
+}
+
+function readableSource(file) {
+  return isRegular(file) && file.size <= MAX_FILE_BYTES && (file.changed || isTextPath(file.path));
+}
+
+async function findInFiles(files, search, read, { maxReads, maxMatches, perFile, pathsFirst = true, index = new Map() }) {
+  const matchingPaths = files.map(file => file.path).filter(path => path.toLowerCase().includes(search));
+  const paths = matchingPaths.slice(0, maxMatches).map(path => ({ path }));
+  const relevance = file => file.path.toLowerCase().includes(search) ? 2 : Number(index.get(file.path)?.includes(search) || false);
+  const readable = files.filter(readableSource).sort((a, b) => relevance(b) - relevance(a));
+  const results = await batches(readable.slice(0, maxReads), async ({ path }) => {
     try {
-      const lines = redactForModel(await fileContent(git, base, changes, path)).split(/\r?\n/u);
+      const lines = (await read(path)).split(/\r?\n/u);
       const found = [];
-      for (let number = 0; number < lines.length && found.length < 20; number += 1) {
+      for (let number = 0; number < lines.length && found.length < perFile; number += 1) {
         const index = lines[number].toLowerCase().indexOf(search);
         if (index >= 0) {
           found.push({ path, line: number + 1, text: lines[number].slice(Math.max(0, index - 60), index + 160).trim() });
@@ -234,11 +248,103 @@ export async function searchProject(git, base, changes, query) {
       throw error;
     }
   });
-  matches.push(...results.flat());
+  const lines = results.flat();
+  const matches = pathsFirst ? [...paths, ...lines] : [...lines, ...paths];
   return {
-    matches: matches.slice(0, 100),
-    truncated: readable.length > MAX_SEARCH_READS || results.some(result => result.length === 20) || matches.length > 100 || matchingPaths.length > 100
+    matches: matches.slice(0, maxMatches),
+    truncated: readable.length > maxReads || results.some(result => result.length === perFile) ||
+      matches.length > maxMatches || matchingPaths.length > maxMatches
   };
+}
+
+export async function searchProject(git, base, changes, query) {
+  const search = searchLiteral(query).toLowerCase();
+  const read = async path => redactForModel(await fileContent(git, base, changes, path), { preserveLines: true });
+  return findInFiles([...workingFiles(base, changes).values()], search, read, {
+    maxReads: MAX_SEARCH_READS, maxMatches: 100, perFile: 20
+  });
+}
+
+function sourceLookup(request) {
+  if (request?.operation === 'read') {
+    const { path, start, end } = request;
+    if (!isSafePath(path) || isPrivatePath(path) || !Number.isSafeInteger(start) || !Number.isSafeInteger(end) ||
+        start < 1 || end < start || end - start >= 150 || end > 300_000) {
+      throw new ProjectError('Der Dateipfad oder Zeilenbereich ist für den Quellcodezugriff ungültig.');
+    }
+    return { operation: 'read', path, start, end };
+  }
+  if (request?.operation !== 'search' && request?.operation !== 'list') {
+    throw new ProjectError('Unbekanntes Quellcodewerkzeug.');
+  }
+  const prefix = request.prefix === undefined ? '' : request.prefix;
+  const directory = typeof prefix === 'string' ? prefix.replace(/\/$/u, '') : null;
+  if (directory === null || (prefix && (!isSafePath(directory) || isPrivatePath(directory)))) {
+    throw new ProjectError('Der Verzeichnispfad ist für den Quellcodezugriff ungültig.');
+  }
+  if (request.operation === 'search') {
+    const query = searchLiteral(request.query);
+    if (/[\u0000-\u001f\u007f]/u.test(query)) throw new ProjectError('Die Quellcodesuche erwartet einen Suchbegriff in einer Zeile.');
+    return { operation: 'search', prefix: directory, query };
+  }
+  const offset = request.offset === undefined ? 0 : request.offset;
+  if (!Number.isSafeInteger(offset) || offset < 0 || offset > 100_000) {
+    throw new ProjectError('Der Seitenbeginn der Dateiliste ist ungültig.');
+  }
+  return { operation: 'list', prefix: directory, offset };
+}
+
+export function validateSourceLookups(requests) {
+  if (!Array.isArray(requests) || !requests.length || requests.length > MAX_SOURCE_LOOKUPS) {
+    throw new ProjectError('Erwartet werden ein oder zwei Quellcodeabfragen.');
+  }
+  return requests.map(sourceLookup);
+}
+
+export async function lookupProjectSource(git, base, changes, requests, { index = [], redact } = {}) {
+  const calls = validateSourceLookups(requests);
+  const files = workingFiles(base, changes);
+  const summaries = new Map(index.map(file => [file.path, (file.summary || '').toLowerCase()]));
+  const cache = new Map();
+  const sanitize = redact || (text => redactForModel(text, { preserveLines: true }));
+  const read = path => {
+    if (!cache.has(path)) cache.set(path, fileContent(git, base, changes, path).then(sanitize));
+    return cache.get(path);
+  };
+  const lookup = async ({ operation, path, start, end, prefix, query, offset }) => {
+    if (operation === 'read') {
+      const file = files.get(path);
+      if (!file || !readableSource(file)) return { operation, path, unavailable: true };
+      try {
+        const lines = (await read(path)).split('\n');
+        if (start > lines.length) return { operation, path, lineCount: lines.length, unavailable: true };
+        const text = lines.slice(start - 1, end).join('\n');
+        return { operation, path, start, end: Math.min(end, lines.length), lineCount: lines.length,
+          text: text.slice(0, 1900), truncated: text.length > 1900
+        };
+      } catch (error) {
+        if (error instanceof ProjectError && [404, 413, 415].includes(error.status)) return { operation, path, unavailable: true };
+        throw error;
+      }
+    }
+    const scoped = [...files.values()].filter(file => !prefix || file.path === prefix || file.path.startsWith(prefix + '/'));
+    if (operation === 'list') {
+      const entries = scoped.slice(offset, offset + SOURCE_LIST_PAGE).map(file => ({
+        path: file.path, editable: isRegular(file) && isEditable(file.path)
+      }));
+      const next = offset + entries.length;
+      return { operation, prefix, offset, total: scoped.length, files: entries,
+        nextOffset: next < scoped.length ? next : null, truncated: next < scoped.length
+      };
+    }
+    const results = await findInFiles(scoped, query.toLowerCase(), read, {
+      maxReads: MAX_SOURCE_SEARCH_READS, maxMatches: 12, perFile: 4, pathsFirst: false, index: summaries
+    });
+    return { operation, prefix, query, ...results };
+  };
+  const results = [];
+  for (const call of calls) results.push(await lookup(call));
+  return results;
 }
 
 function verifyContent(path, value) {
