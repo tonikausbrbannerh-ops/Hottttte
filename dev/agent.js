@@ -229,9 +229,9 @@ export async function codeFile(env,git,job,askModel) {
     return {reads:unique.slice(-READ_LIMIT)};
   }
 
-  }
   if(!Array.isArray(result?.actions)||result.actions.length>16||!result.actions.every(action=>action?.path===item.path)){
     throw new AgentOutputError('Das Modell hat keine gültigen Änderungen für '+item.path+' geliefert.');
   }
+
   return {actions:result.actions,summary:clean(result.summary,460)};
 }
