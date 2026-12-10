@@ -182,8 +182,15 @@ export async function codeFile(env,git,job,askModel) {
   const item=job.work[job.cursor];
   const query=job.task+' '+item.instruction;
   const entry=job.index.files.find(file=>file.path===item.path);
-  const related=[...new Set([...(entry?.links||[]),...job.work.map(file=>file.path)])]
-    .filter(path=>path!==item.path&&isEditable(path)).slice(0,4);
+  const related=[...new Set([
+    ...job.index.files.filter(file=>
+      query.toLowerCase().includes(file.path.toLowerCase())
+    ).map(file=>file.path),
+    ...(entry?.links||[]),
+    ...job.work.map(file=>file.path),
+    ...ranked(job.index.files,query).map(file=>file.path)
+  ])].filter(path=>path!==item.path&&isEditable(path)).slice(0,4);
+
   const hasRequests=Boolean(job.reads?.length);
   const current=await includeFile(git,job,redact,item.path,query,hasRequests?1200:5200);
   const context=await Promise.all(related.map(path=>includeFile(git,job,redact,path,query,1300)));
@@ -198,11 +205,30 @@ export async function codeFile(env,git,job,askModel) {
   const {result}=answer;
   if(Array.isArray(result?.reads)&&!result.actions){
     const reads=result.reads.slice(0,READ_LIMIT);
-    if((job.readRounds||0)>=READ_LIMIT||!reads.length||!reads.every(read=>
+
+    if((job.readRounds||0)>=6){
+      throw new AgentOutputError('Maximal sechs Leserunden erreicht.');
+    }
+
+    if(!reads.length){
+      throw new AgentOutputError('Keine Quellcodebereiche angefordert.');
+    }
+
+    if(!reads.every(read=>
       isEditable(read?.path)&&Number.isSafeInteger(read.start)&&Number.isSafeInteger(read.end)
       &&read.start>0&&read.end>=read.start&&read.end-read.start<150&&read.end<=300_000
-    ))throw new AgentOutputError('Das Modell hat die Grenze für das Nachladen von Quellcode erreicht.');
-    return {reads};
+    )){
+      throw new AgentOutputError('Ungültiger Dateipfad oder Zeilenbereich beim Nachladen.');
+    }
+
+    const combined=[...(job.reads||[]),...reads];
+    const unique=[...new Map(combined.map(read=>[
+      JSON.stringify([read.path,read.start,read.end]),read
+    ])).values()];
+
+    return {reads:unique.slice(-READ_LIMIT)};
+  }
+
   }
   if(!Array.isArray(result?.actions)||result.actions.length>16||!result.actions.every(action=>action?.path===item.path)){
     throw new AgentOutputError('Das Modell hat keine gültigen Änderungen für '+item.path+' geliefert.');
