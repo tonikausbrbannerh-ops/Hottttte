@@ -1,0 +1,63 @@
+name: HotteAI Wartungstests
+
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened]
+
+permissions:
+  contents: read
+
+jobs:
+  maintenance:
+    name: Isolierte Wartungspruefung
+    if: github.event.pull_request.number == 8 && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+
+    steps:
+      - name: Vertrauenswuerdigen Stand laden
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: trusted
+          persist-credentials: false
+
+      - name: Kandidaten laden
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          path: candidate
+          persist-credentials: false
+          submodules: false
+          lfs: false
+
+      - name: Testdateien vorbereiten
+        shell: bash
+        run: |
+          git -C candidate ls-files --stage > "$RUNNER_TEMP/modes"
+          awk '$1 != "100644" && $1 != "100755" { bad=1 } END { exit bad }' "$RUNNER_TEMP/modes"
+          mkdir "$RUNNER_TEMP/hotteai-candidate"
+          (cd candidate && git ls-files -z | tar --null -T - -cf -) | tar -xf - -C "$RUNNER_TEMP/hotteai-candidate"
+          chmod -R a+rX "$RUNNER_TEMP/hotteai-candidate"
+          cp -a trusted/tests "$RUNNER_TEMP/reviewed-tests"
+          git -C candidate show HEAD:tests/browser.py > "$RUNNER_TEMP/reviewed-tests/browser.py"
+
+      - name: Testumgebung bauen
+        shell: bash
+        run: |
+          context="$RUNNER_TEMP/hotteai-test-image"
+          mkdir "$context"
+          cp trusted/.github/hotteai-test/{Dockerfile,requirements.txt,verify-node.mjs,build-candidate.py} "$context/"
+          cp trusted/{package.json,package-lock.json,wrangler.json,wrangler.dev.json} trusted/scripts/release.py "$context/"
+          docker build --tag hotteai-isolated-tests "$context"
+
+      - name: Anwendungs-Build
+        run: bash trusted/.github/hotteai-test/run-isolated.sh build "$RUNNER_TEMP/hotteai-candidate" "$RUNNER_TEMP/reviewed-tests"
+
+      - name: Node-Regressionstests
+        run: bash trusted/.github/hotteai-test/run-isolated.sh node "$RUNNER_TEMP/hotteai-candidate" "$RUNNER_TEMP/reviewed-tests"
+
+      - name: Browser-Regressionstests
+        if: ${{ success() || failure() }}
+        run: bash trusted/.github/hotteai-test/run-isolated.sh browser "$RUNNER_TEMP/hotteai-candidate" "$RUNNER_TEMP/reviewed-tests"
