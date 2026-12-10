@@ -5,7 +5,8 @@ import {
 const providers = {
   groq: {...GROQ, prefix: 'GROQ', model: 'openai/gpt-oss-120b'},
   gemini: {name: 'Gemini', prefix: 'GEMINI', model: 'gemini-3.6-flash'},
-  cerebras: {name: 'Cerebras', base: 'https://api.cerebras.ai/v1', prefix: 'CEREBRAS', model: 'gpt-oss-120b'}
+    cerebras: {name: 'Cerebras', base: 'https://api.cerebras.ai/v1', prefix: 'CEREBRAS', model: 'gpt-oss-120b'},
+  cloudflare: {name: 'Cloudflare AI', prefix: 'CLOUDFLARE', model: '@cf/openai/gpt-oss-120b'}
 };
 const modelPattern = /^[\w./:-]{1,120}$/;
 const maxContextBytes = 64 * 1024;
@@ -29,22 +30,46 @@ export class CodingModelError extends Error {
   }
 }
 
+
 function routes(env) {
   const names = [...new Set(String(env.DEV_CODING_PROVIDERS ?? 'groq').toLowerCase().split(',')
     .map(name => name.trim()).filter(Boolean))];
+
   if (!names.length || names.some(name => !Object.hasOwn(providers, name))) {
-    throw new CodingModelError('DEV_CODING_PROVIDERS muss eine Liste aus groq, gemini und cerebras sein.', {kind: 'configuration'});
+    throw new CodingModelError(
+      'DEV_CODING_PROVIDERS muss eine Liste aus groq, gemini, cerebras und cloudflare sein.',
+      {kind: 'configuration'}
+    );
   }
-  const selected = env.DEV_ENABLE_PROVIDER_FALLBACK === 'true' ? names : names.slice(0, 1);
+
+  const selected = env.DEV_ENABLE_PROVIDER_FALLBACK === 'true'
+    ? names : names.slice(0, 1);
+
   return selected.flatMap(name => {
     const provider = providers[name];
-    const key = env[provider.prefix + '_API_KEY'];
     const model = String(env['DEV_' + provider.prefix + '_CODING_MODEL'] ?? provider.model).trim();
-    if (env[provider.prefix + '_FREE_ONLY'] !== 'true' || typeof key !== 'string' || !key.trim()) return [];
-    if (!modelPattern.test(model) || (name === 'gemini' && !/^(?:models\/)?[\w.-]+$/.test(model))) return [];
+
+    if (name === 'cloudflare') {
+      if (env.CLOUDFLARE_FREE_ONLY !== 'true' ||
+          typeof env.AI?.run !== 'function') return [];
+
+      if (!['@cf/openai/gpt-oss-120b', '@cf/openai/gpt-oss-20b'].includes(model)) return [];
+
+      return [{...provider, model, ai: env.AI, kind: name}];
+    }
+
+    const key = env[provider.prefix + '_API_KEY'];
+
+    if (env[provider.prefix + '_FREE_ONLY'] !== 'true' ||
+        typeof key !== 'string' || !key.trim()) return [];
+
+    if (!modelPattern.test(model) ||
+        (name === 'gemini' && !/^(?:models\/)?[\w.-]+$/.test(model))) return [];
+
     return [{...provider, model, key, kind: name}];
   });
 }
+
 
 function ensureNoSecrets(env, ...values) {
   if (secrets.some(name => typeof env[name] === 'string' && env[name].trim().length >= 8
@@ -100,8 +125,83 @@ async function openAICompletion(backend, system, input, tokens, signal) {
   if (choice.finish_reason === 'length') throw invalidOutput(backend, 'Antwort wurde am Ausgabelimit abgeschnitten.');
   return choice.message.content;
 }
+  
+async function cloudflareCompletion(backend, system, input, tokens, signal) {
+  signal.throwIfAborted();
+  let onAbort;
 
-function normalizeFailure(backend, error) {
+  try {
+    const aborted = new Promise((_, reject) => {
+      onAbort = () => reject(new CodingModelError(
+        'Cloudflare AI: Zeitlimit erreicht.',
+        {kind: 'upstream', retryable: true}
+      ));
+      signal.addEventListener('abort', onAbort, {once: true});
+    });
+
+    const data = await Promise.race([
+      aborted,
+      backend.ai.run(backend.model, {
+        messages: [
+          {role: 'system', content: system},
+          {role: 'user', content: input}
+        ],
+        max_tokens: tokens,
+        response_format: {type: 'json_object'},
+        stream: false
+      }, {rejectIfBusy: true})
+    ]);
+
+    const choice = data?.choices?.[0];
+
+    if (choice?.message?.refusal ||
+        choice?.finish_reason === 'content_filter') {
+      throw refusal(backend);
+    }
+
+    if (choice?.finish_reason === 'length') {
+      throw invalidOutput(backend, 'Antwort wurde abgeschnitten.');
+    }
+
+    const content = choice?.message?.content ?? data?.response;
+
+    if (typeof content === 'string') return content;
+    if (content && typeof content === 'object' && !Array.isArray(content)) {
+      return JSON.stringify(content);
+    }
+
+    throw invalidOutput(backend, 'Keine gültige Antwort erhalten.');
+
+  } catch (error) {
+    if (error instanceof CodingModelError) throw error;
+
+    const detail = String(error?.message ?? '');
+    const code = String(error?.code ?? '');
+
+    if (code === '3036' || /\b3036\b/.test(detail)) {
+      throw new CodingModelError(
+        'Cloudflare AI: Tageskontingent erschöpft.',
+        {kind: 'quota', retryable: false}
+      );
+    }
+
+    if (error?.status === 429 ||
+        code === '3040' ||
+        /\b(3040|429)\b/.test(detail)) {
+      throw new CodingModelError(
+        'Cloudflare AI: Kapazitätslimit erreicht.',
+        {kind: 'quota', retryable: true, retryAfter: 60}
+      );
+    }
+
+    throw error;
+  } finally {
+    if (onAbort) signal.removeEventListener('abort', onAbort);
+  }
+}
+
+
+  function normalizeFailure(backend, error) {
   if (error instanceof CodingModelError) return error;
   const status = providerFailure(error);
   if (error?.requestStatus === 422 || status?.state === 'refusal') return refusal(backend);
@@ -166,7 +266,11 @@ export async function askCodingModel(env, {system, input, maxTokens = 4096, sign
     const timeout = AbortSignal.timeout(routeTimeoutMs);
     const deadline = signal ? AbortSignal.any([signal, timeout]) : timeout;
     try {
-      const completion = backend.kind === 'gemini' ? geminiCompletion : openAICompletion;
+    const completion = backend.kind === 'cloudflare'
+  ? cloudflareCompletion
+  : backend.kind === 'gemini'
+    ? geminiCompletion
+    : openAICompletion;
       const content = await completion(backend, instructions, prompt, tokens, deadline);
       ensureNoSecrets(env, content ?? '');
       let parsed;
