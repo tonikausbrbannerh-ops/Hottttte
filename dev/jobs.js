@@ -1,12 +1,13 @@
 import {GitHub} from './github.js';
 import {askCodingModel} from './models.js';
-import {AgentOutputError,codeFile,planWork} from './agent.js';
+import {AgentOutputError,codeFile,planWork,reviewFile} from './agent.js';
 import {applyActions,fileContent,isEditable,projectDiff,projectIndex,projectZip,redactForModel,searchProject} from './project.js';
 import {addLesson,lessonFromJob,MAX_FEEDBACK_LENGTH,relevantLessons} from './memory.js';
 
 const ACTIVE = new Set(['queued','indexing','planning','coding','committing','testing','repairing','packaging','publishing','restoring']);
 const EDITABLE = new Set(['review','blocked','failed']);
 const TEST_ATTEMPTS = 3;
+const QUALITY_REPAIRS = 2;
 const TRANSIENT_ATTEMPTS = 5;
 const TEST_TIMEOUT = 35 * 60_000;
 const INTERRUPTED_LEASE = 4 * 60_000;
@@ -428,6 +429,8 @@ export class DevelopmentJobs {
         const steps=work.steps.map(step=>this.withoutSecrets(step));
         job.plan=repair?[...job.plan,...steps.map(step=>'Korrektur: '+step)].slice(-30):steps;
         job.work=work.files;
+        delete job.qualityReview;
+        
         job.cursor=0;
         job.reads=[];
         job.readRounds=0;
@@ -468,7 +471,7 @@ export class DevelopmentJobs {
   async performCode(job) {
     if(job.cursor>=job.work.length){
       if(!job.changes.length)throw new JobError(409,'Der Auftrag hat keine Änderungen am Quellcode ergeben.');
-      this.move(job,'committing','Quellcode-Änderungen gespeichert.');
+      await this.performQualityReview(job);
       return;
     }
     const result=await codeFile(this.env,this.git,job,this.askModel);
@@ -507,6 +510,42 @@ export class DevelopmentJobs {
     job.readRounds=0;
     this.move(job,'coding');
   }
+    
+  async performQualityReview(job) {
+    const review=job.qualityReview||{cursor:0,repairs:0};
+    job.qualityReview=review;
+    if(review.cursor>=job.changes.length){
+      this.move(job,'committing','KI-Qualitätsprüfung abgeschlossen (keine ausgeführten Funktionstests).');
+      return;
+    }
+    const path=job.changes[review.cursor].path;
+    const result=await reviewFile(this.env,this.git,job,this.askModel,path);
+    if(result.sourceLookups){
+      this.queueLookups(job,result.sourceLookups);
+      return;
+    }
+    delete job.sourceLookups;
+    this.log(job,'KI-Qualitätsprüfung '+path+': '+result.finding,result.verdict==='pass'?'info':'warning');
+    if(result.verdict==='pass'){
+      review.cursor++;
+      this.move(job,'coding');
+      return;
+    }
+    if(result.verdict==='uncertain'||review.repairs>=QUALITY_REPAIRS){
+      this.move(job,'failed');
+      job.error='KI-Qualitätsprüfung nicht bestanden: '+this.withoutSecrets(result.finding);
+      this.log(job,job.error,'error');
+      return;
+    }
+    review.repairs++;
+    review.cursor=0;
+    job.work=[{path,instruction:'Korrigiere den Befund der KI-Qualitätsprüfung: '+this.withoutSecrets(result.finding)}];
+    job.cursor=0;
+    job.reads=[];
+    job.readRounds=0;
+    this.move(job,'coding','Automatische Qualitätskorrektur '+review.repairs+' von '+QUALITY_REPAIRS+'.');
+  }
+
 
   prepareTest(job,{branch,sha,treeSha}) {
     job.branch=branch;

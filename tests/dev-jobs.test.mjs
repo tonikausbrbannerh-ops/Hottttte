@@ -73,7 +73,7 @@ class MemoryStorage {
   }
 }
 
-function fixture({outcomes = ['passed'], quotaOnce = false, skipFile = false, executeCandidate} = {}) {
+function fixture({outcomes = ['passed'], quotaOnce = false, skipFile = false, executeCandidate, reviews = []} = {}) {
   const storage = new MemoryStorage();
   const branches = new Map();
   const snapshots = new Map();
@@ -84,7 +84,7 @@ function fixture({outcomes = ['passed'], quotaOnce = false, skipFile = false, ex
   let jobs;
   let currentText = baseline;
   let quotaAvailable = !quotaOnce;
-
+  let reviewCount = 0;
   function snapshot(branch, content) {
     const number = ++revision;
     const tree = {branch, sha: sha(number), treeSha: sha(100 + number), version: '3.2.6', files: []};
@@ -190,6 +190,7 @@ function fixture({outcomes = ['passed'], quotaOnce = false, skipFile = false, ex
       if (skipFile) files.unshift({path: 'README.md', instruction: 'Prüfe, ob die Dokumentation aktualisiert werden muss'});
       return {steps: ['Konstante ändern', 'Tests prüfen'], files};
     }
+    if (stage === 'reviewing') return reviews[reviewCount++] || {verdict:'pass',finding:'Keine konkreten Mängel.'};
     assert.equal(stage, 'coding');
     if (input.item.path === 'README.md') return {actions: []};
     const next = currentText.replace(/answer = (\d+)/, (_, number) => `answer = ${Number(number) + 1}`);
@@ -662,3 +663,30 @@ ${'test'}('answer follows the release contract', () => {
     assert.deepEqual(dev.events.filter(event => event.type === 'pr'), [{type: 'pr', sha: review.sha}]);
   });
 }
+
+  
+test('quality review requests correction before first commit', async () => {
+  const dev=fixture({reviews:[{verdict:'revise',finding:'Konstante erneut korrigieren.'}]});
+  const id=await dev.create();
+  await dev.until(id,job=>job.phase==='review');
+  const firstCommit=dev.events.findIndex(event=>event.type==='commit');
+  const stages=dev.events.slice(0,firstCommit).filter(event=>event.type==='model').map(event=>event.stage);
+  assert.deepEqual(stages,['planning','coding','reviewing','coding','reviewing']);
+});
+
+test('uncertain quality review cannot commit or publish', async () => {
+  const dev=fixture({reviews:[{verdict:'uncertain',finding:'Quellbeleg fehlt.'}]});
+  const id=await dev.create();
+  const failed=await dev.until(id,job=>job.phase==='failed');
+  assert.match(failed.error,/Quellbeleg fehlt/);
+  assert.equal(dev.events.some(event=>['commit','dispatch','pr'].includes(event.type)),false);
+});
+
+test('quality review limits automatic correction attempts', async () => {
+  const dev=fixture({reviews:Array.from({length:3},()=>({verdict:'revise',finding:'Weiterer Mangel.'}))});
+  const id=await dev.create();
+  await dev.until(id,job=>job.phase==='failed');
+  assert.equal(dev.events.filter(event=>event.stage==='reviewing').length,3);
+  assert.equal(dev.events.some(event=>event.type==='commit'),false);
+});
+
