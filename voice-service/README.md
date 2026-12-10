@@ -38,6 +38,8 @@ Starte HotteAI auf demselben Rechner und verwende `http://127.0.0.1:8765` als Di
 
 Ein iPhone erreicht über `127.0.0.1` nur das iPhone selbst. Richte auf deinem eigenen Rechner eine für das iPhone erreichbare HTTPS-Adresse mit gültigem Zertifikat ein und trage diese in HotteAI ein. Ein eigener HTTPS-Reverse-Proxy kann den Dienst weiterhin über `127.0.0.1:8765` ansprechen. Setze den an den Dienst weitergereichten `Host` auf `127.0.0.1:8765` und erlaube für die erste Synthese mindestens vier Minuten Antwortzeit. Alternativ unterstützt der Dienst mit `--bind`, `--tls-cert`, `--tls-key` und `--host-header` eine direkte TLS-Verbindung. `--host-header` legt den exakten Host der Dienstadresse fest. Beschränke den Zugang auf dein eigenes Netz oder VPN.
 
+In HotteAI 4.3.1 verbindet **Sprachgespräch** den privaten Dienst für die laufende Seite. Danach kannst du **Programmieren → Lokales Projekt → Programmierchat** öffnen und **Diktieren** wählen. Nach dem Beenden der Aufnahme erscheint der erkannte Text im Auftragsfeld. Du kannst ihn bearbeiten und selbst absenden. Für das Diktat genügt das installierte lokale Spracherkennungsmodell.
+
 ## Aufnahmen und Löschung
 
 Lade eine klare Aufnahme deiner eigenen Stimme hoch und bestätige im Dialog deine Berechtigung. Der Dienst übernimmt eine einzelne Stimmprobe und legt die normalisierte WAV-Datei im privaten Datenordner ab. Unter Linux und macOS sind der Ordner nur für deinen Benutzer und die Referenzdatei im Modus 600 zugänglich. Der Standardpfad ist `~/.local/share/hotteai/voice`. `HOTTEAI_VOICE_DATA` oder das Argument `--data` wählt einen anderen privaten Ordner. Entfernen löscht das gespeicherte Stimmprofil und beendet den Modellprozess, damit er keine Referenz-Konditionierung im Speicher hält. Ein neues Profil ersetzt die bisherige Aufnahme atomar. Die Aufnahmen zur Spracherkennung werden nach Verarbeitung verworfen.
@@ -70,14 +72,14 @@ Jede Anfrage benötigt den konfigurierten Browser-Ursprung und `Authorization: B
 
 | Methode und Pfad | Inhalt |
 | --- | --- |
-| `GET /health` | JSON mit `ok`, `profile`, `sttReady`, `cloneReady` |
+| `GET /health` | JSON mit `ok`, `profile`, `sttReady`, `cloneReady` und bei Freigabe dem HeyGen-Modus |
 | `PUT /profile` | Audiodatei als Body und `X-Voice-Consent: own-voice` |
 | `DELETE /profile` | Löscht die Stimmprobe |
 | `POST /transcribe` | Audiodatei als Body, optional 16-kHz-Mono-WAV, liefert JSON mit `text` |
 | `POST /synthesize` | JSON mit `text` bis 600 Zeichen, liefert eine Mono-WAV-Datei |
 | `POST /synthesize/heygen` | JSON mit `text` bis 10.000 Zeichen und passende Bestätigung `X-Voice-Consent: heygen-free` oder `heygen-paid`, streamt WAV-Abschnitte als SSE |
 
-Der Dienst verarbeitet jeweils einen Sprachauftrag. Bei einem zweiten Auftrag antwortet er mit HTTP 429. Die Zeitlimits für einen Modellauftrag betragen zwei Minuten für Erkennung und vier Minuten für Synthese. Enthält eine Aufnahme keinen erkennbaren Text, kann das Transkript leer sein. Ohne freigegebene Referenz oder installierte Modellgewichte liefert der Dienst eine Fehlermeldung. Der Browser erhält keine Ersatzstimme über diese Schnittstelle.
+Der lokale Modellprozess verarbeitet jeweils einen Auftrag. Bei einem zweiten lokalen Auftrag antwortet er mit HTTP 429. HeyGen hat einen getrennten Anfrageplatz, damit die lokale Spracherkennung auch während eines Streams starten kann. Die Zeitlimits für einen lokalen Modellauftrag betragen zwei Minuten für Erkennung und vier Minuten für Synthese. Enthält eine Aufnahme keinen erkennbaren Text, kann das Transkript leer sein. Ohne freigegebene Referenz oder installierte Modellgewichte liefert der Dienst eine Fehlermeldung.
 
 Die Protokoll- und Decodertests benötigen FFmpeg. Sie prüfen Zugangsregeln, Dateigrenzen, echtes WAV- und M4A-Decoding, Speicherung und Löschung. Die einzelnen Modellaufrufe der Protokolltests prüfen Übergabedaten über einen Testadapter.
 

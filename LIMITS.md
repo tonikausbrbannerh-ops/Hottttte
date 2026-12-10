@@ -1,4 +1,4 @@
-# Voraussetzungen und Grenzen von HotteAI 4.3.0
+# Voraussetzungen und Grenzen von HotteAI 4.3.1
 
 ## Sprachgespräch
 
@@ -19,8 +19,9 @@
 
 ## Lokale Projekte und Tests
 
-- Der Browser speichert lokale Projekte im aktuellen Browserprofil. Der verfügbare Speicher hängt vom Gerät ab. Beim bestätigten Modellaufruf kann der konfigurierte Anbieter den Auftrag und die ausgewählten Dateiauszüge erhalten. Ein Projekt hält einen Sicherungspunkt der letzten KI-Übernahme. Weitere Versionen lassen sich als ZIP exportieren.
+- Der Browser speichert lokale Projekte im aktuellen Browserprofil. Der verfügbare Speicher hängt vom Gerät ab. Beim bestätigten Modellaufruf kann der konfigurierte Anbieter den Auftrag und die ausgewählten Dateiauszüge erhalten. Ein Projekt hält bis zu fünf Sicherungspunkte der KI-Übernahmen. Weitere Versionen lassen sich als ZIP exportieren.
 - Ein Entwicklungsplan umfasst höchstens zwölf Arbeitsschritte. Pro Auftrag sind maximal 24 geänderte Pfade, 768 KiB Änderungstext und zwei automatische Korrekturschleifen vorgesehen. Die weitere Ausführung benötigt einen geöffneten Browser.
+- Die lokalen Dateiwerkzeuge unterstützen Auflisten, Suchen und Lesen. Pro Modellantwort sind drei Aufrufe möglich. Pro Arbeitsschritt oder Datei sind fünf Werkzeugrunden vorgesehen. Ein Auftrag hat insgesamt bis zu 48 Dateiwerkzeugaufrufe und drei Rückfragen. Pro Projekt speichert die App bis zu fünf frühere Auftragskontexte und 30 Gesprächseinträge lokal.
 - Der integrierte Programmierbereich begrenzt den Testkandidaten auf 400 Dateien und 12 MiB. Der Testdienst hat eigene Grenzen für direkt eingereichte Archive.
 - Der optionale lokale Testdienst verarbeitet ZIP-Aufträge bis 32 MiB komprimiert und 64 MiB extrahiert, mit höchstens 5.000 Einträgen und 16 MiB je Datei. Er berücksichtigt bis zu 96 Testdateien. Der Testcontainer läuft mit einer CPU, 512 MiB Arbeitsspeicher, ohne Netz und mit einem Laufzeitlimit von 90 Sekunden. Der Testlauf setzt Projekte voraus, deren Tests direkt mit dem eingebauten Node-Testsystem und den Projektdateien laufen. [Testdienst und Isolation](test-service/README.md)
 
@@ -28,3 +29,4 @@
 
 - Für GitHub gelten der vom Entwicklungs-Worker konfigurierte Zielpfad und Basisbranch. Die Zugangsdaten liegen als Worker-Secrets. Für die Absicherung des Produktionsbranches muss auf GitHub der erforderliche Statuscheck `hotteai/isolated-tests` eingerichtet sein.
 - Der Browserzugriff verlangt eine zur App passende Cloudflare-Origin. Anbieter-Kontingente hängen vom jeweils freigeschalteten Konto ab.
+- Die App prüft die Chat- und Programmierfähigkeiten des verbundenen Workers getrennt. Für ältere Worker ohne Fähigkeitsangaben gelten die Mindestversionen 3.2.0 für den geschützten Cloud-Chat und 4.3.0 für die lokale Programmierung über `/code`.

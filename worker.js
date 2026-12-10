@@ -1,5 +1,6 @@
 import {chatCheckpoint} from './checkpoint.js';
 import {VERSION,auditEquations,calculate,directAnswer} from './math.js';
+import {CHAT_WORKER_CAPABILITIES} from './version.js';
 import {askCodingModel,CodingModelError} from './dev/models.js';
 import {
  GROQ,MODELS,chatCompletion,cloudCost,cloudFeatureAllowed,failoverStatus,getBackends,getFallbacks,
@@ -221,7 +222,7 @@ async function health(req,env,origin,fallbacks,visionModel){
  const primaryReady=primary.state==='ready';
  const visionCost=visionModel?cloudCost(env,'VISION'):'blocked';
  return json(origin,{
-  ok:true,version:VERSION,calculator:true,
+  ok:true,version:VERSION,calculator:true,capabilities:CHAT_WORKER_CAPABILITIES,
   web:env.GROQ_API_KEY&&env.ENABLE_WEB==='true'&&cloudCost(env,'WEB')!=='blocked'&&primary.cost!=='blocked'?'full':'wiki',
   primaryReady,primary,providers:[primary,...alternatives],fallbackProviders:fallbacks.map(provider=>provider.name),
   paidUsageEnabled:env.ENABLE_PAID_USAGE==='true',imageAnalysis:visionCost!=='blocked',imageAnalysisCost:visionCost==='blocked'?null:visionCost

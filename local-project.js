@@ -7,7 +7,9 @@ const CONTENTS = 'contents';
 const STORES = [PROJECTS, ENTRIES, CONTENTS];
 const TASKS = 'agent-tasks';
 const SNAPSHOTS = 'agent-snapshots';
-const ALL_STORES = [...STORES, TASKS, SNAPSHOTS];
+const SNAPSHOT_HISTORY = 'agent-snapshot-history';
+const ALL_STORES = [...STORES, TASKS, SNAPSHOTS, SNAPSHOT_HISTORY];
+const MAX_SNAPSHOTS = 5;
 const MAX_EDIT_BYTES = 1024 * 1024;
 const MAX_BATCH_FILES = 24;
 const MAX_BATCH_BYTES = 768 * 1024;
@@ -37,7 +39,7 @@ function storageError(error) {
 function database() {
   if (!connection) {
     connection = new Promise((resolve, reject) => {
-      const request = globalThis.indexedDB.open(DB_NAME, 2);
+      const request = globalThis.indexedDB.open(DB_NAME, 3);
       let blocked = false;
       request.onupgradeneeded = event => {
         const db = request.result;
@@ -46,8 +48,11 @@ function database() {
           db.createObjectStore(ENTRIES, { keyPath: ['projectId', 'path'] });
           db.createObjectStore(CONTENTS, { keyPath: ['projectId', 'path', 'version'] });
         }
-        db.createObjectStore(TASKS, { keyPath: 'projectId' });
-        db.createObjectStore(SNAPSHOTS, { keyPath: 'projectId' });
+        if (event.oldVersion < 2) {
+          db.createObjectStore(TASKS, { keyPath: 'projectId' });
+          db.createObjectStore(SNAPSHOTS, { keyPath: 'projectId' });
+        }
+        db.createObjectStore(SNAPSHOT_HISTORY, { keyPath: ['projectId', 'taskId'] });
       };
       request.onblocked = () => {
         blocked = true;
@@ -209,6 +214,7 @@ function purge(id) {
     tx.objectStore(CONTENTS).delete(projectRange(id));
     tx.objectStore(TASKS).delete(id);
     tx.objectStore(SNAPSHOTS).delete(id);
+    tx.objectStore(SNAPSHOT_HISTORY).delete(projectRange(id));
   });
 }
 
@@ -422,12 +428,16 @@ export async function removeLocalProject(id) {
 
 const TEXT_PATH = /(?:\.(?:[cm]?js|jsx|[cm]?ts|tsx|css|scss|less|html?|jsonc?|ya?ml|xml|mdx?|txt|toml|py|rb|sh|ps1|c|cpp|h|hpp|rs|go|java|kt|php|sql|vue|svelte|svg|ini|cfg|conf|csv|webmanifest)|(?:^|\/)(?:README|LICENSE|Makefile|Dockerfile|\.gitignore))$/iu;
 
-export async function searchLocalProject(id, query, { signal } = {}) {
+export async function searchLocalProject(id, query, { signal, pathPrefix, include, includeText } = {}) {
   const needle = typeof query === 'string' ? query.trim().toLowerCase() : '';
   if (!needle || needle.length > 160) throw new LocalProjectError('Der Suchbegriff muss 1 bis 160 Zeichen enthalten.');
+  const prefix = pathPrefix ? projectPath(pathPrefix) : '';
   return locked(id, async () => {
+    abortIfNeeded(signal);
     await requireProject(id);
-    const entries = ordered(await get(ENTRIES, projectRange(id), true)).filter(entry => entry.status !== 'deleted');
+    const entries = ordered(await get(ENTRIES, projectRange(id), true)).filter(entry =>
+      entry.status !== 'deleted' && (!prefix || entry.path === prefix || entry.path.startsWith(prefix + '/')) &&
+      (!include || include(publicEntry(entry))));
     const matches = entries.filter(entry => entry.path.toLowerCase().includes(needle)).map(({ path }) => ({ path }));
     let bytes = 0;
     let files = 0;
@@ -440,7 +450,7 @@ export async function searchLocalProject(id, query, { signal } = {}) {
       bytes += entry.size;
       files += 1;
       const text = readText(await readBytes(id, entry));
-      if (text === null) continue;
+      if (text === null || (includeText && !includeText(publicEntry(entry), text))) continue;
       const lines = text.split(/\r?\n/u);
       for (let index = 0; index < lines.length; index += 1) {
         if (matches.length >= 100) { truncated = true; break; }
@@ -626,15 +636,42 @@ export async function applyLocalProjectBatch(id, task, next) {
     if (updates.size === 0) throw new LocalProjectError('Der Entwurf enthält keine wirksamen Änderungen.', 409);
     return changeProject(ALL_STORES, project, (tx, set, fail) => {
       checkTask(tx, id, task, () => {
-        for (const [path, row] of updates) writeDraftRow(tx, id, path, row);
-        const appliedRevision = updateRevision(tx, project, stats);
-        const result = { ...next, appliedRevision };
-        tx.objectStore(TASKS).put(result);
-        tx.objectStore(SNAPSHOTS).put({ projectId: id, taskId: task.id, appliedRevision, backups,
-          stats: { fileCount: project.fileCount, directoryCount: project.directoryCount, bytes: project.bytes } });
-        set(result);
+        const snapshots = tx.objectStore(SNAPSHOTS);
+        const previous = snapshots.get(id);
+        previous.onsuccess = () => {
+          try {
+            const head = previous.result;
+            const history = tx.objectStore(SNAPSHOT_HISTORY);
+            const intact = head && head.appliedRevision === (project.revision ?? 0);
+            const ancestors = intact ? [head.taskId, ...(head.ancestors ?? [])].slice(0, MAX_SNAPSHOTS - 1) : [];
+            if (intact) history.put(head);
+            for (const oldId of head?.ancestors ?? []) {
+              if (!ancestors.includes(oldId)) history.delete([id, oldId]);
+            }
+            for (const [path, row] of updates) writeDraftRow(tx, id, path, row);
+            const appliedRevision = updateRevision(tx, project, stats);
+            const result = { ...next, appliedRevision };
+            tx.objectStore(TASKS).put(result);
+            snapshots.put({ projectId: id, taskId: task.id, appliedRevision, backups, ancestors, createdAt: Date.now(),
+              stats: { fileCount: project.fileCount, directoryCount: project.directoryCount, bytes: project.bytes } });
+            set(result);
+          } catch (error) { fail(error); }
+        };
       }, fail);
     });
+  });
+}
+
+export async function readLocalProjectBackup(id) {
+  return transact([PROJECTS, SNAPSHOTS], 'readonly', (tx, set) => {
+    const project = tx.objectStore(PROJECTS).get(id);
+    const snapshot = tx.objectStore(SNAPSHOTS).get(id);
+    snapshot.onsuccess = () => {
+      const row = snapshot.result;
+      set(row && project.result?.state === 'ready' && row.appliedRevision === (project.result.revision ?? 0)
+        ? { taskId: row.taskId, createdAt: row.createdAt ?? null, remaining: 1 + (row.ancestors?.length ?? 0) }
+        : null);
+    };
   });
 }
 
@@ -642,18 +679,34 @@ export async function rollbackLocalProjectBatch(id, task, next) {
   return locked(id, async () => {
     const project = await requireProject(id);
     const snapshot = await get(SNAPSHOTS, id);
-    if (snapshot?.taskId !== task.id) throw new LocalProjectError('Zum Auftrag ist kein Sicherungspunkt vorhanden.', 404);
+    if (!snapshot) throw new LocalProjectError('Für das Projekt ist kein Sicherungspunkt vorhanden.', 404);
     if ((project.revision ?? 0) !== snapshot.appliedRevision) {
       throw new LocalProjectError('Seit der Übernahme wurde das Projekt weiter bearbeitet. Der Sicherungspunkt kann diese Änderungen nicht automatisch überschreiben.', 409);
     }
     return changeProject(ALL_STORES, project, (tx, set, fail) => {
       checkTask(tx, id, task, () => {
-        for (const row of snapshot.backups) writeDraftRow(tx, id, row.path, row);
-        const rolledBackRevision = updateRevision(tx, project, snapshot.stats);
-        const result = { ...next, rolledBackRevision };
-        tx.objectStore(TASKS).put(result);
-        tx.objectStore(SNAPSHOTS).delete(id);
-        set(result);
+        const snapshots = tx.objectStore(SNAPSHOTS);
+        const history = tx.objectStore(SNAPSHOT_HISTORY);
+        const [parentId, ...ancestors] = snapshot.ancestors ?? [];
+        const restore = parent => {
+          try {
+            for (const row of snapshot.backups) writeDraftRow(tx, id, row.path, row);
+            const rolledBackRevision = updateRevision(tx, project, snapshot.stats);
+            const result = { ...next, rolledBackRevision };
+            tx.objectStore(TASKS).put(result);
+            if (parent) {
+              snapshots.put({ ...parent, ancestors, appliedRevision: rolledBackRevision });
+              history.delete([id, parentId]);
+            } else snapshots.delete(id);
+            set(result);
+          } catch (error) { fail(error); }
+        };
+        if (!parentId) { restore(null); return; }
+        const parent = history.get([id, parentId]);
+        parent.onsuccess = () => {
+          if (parent.result) restore(parent.result);
+          else fail(new LocalProjectError('Die Sicherungskette ist unvollständig.', 409));
+        };
       }, fail);
     });
   });

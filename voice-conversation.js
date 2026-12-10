@@ -938,5 +938,6 @@ export function initVoiceConversation({
   window.addEventListener('pagehide', () => { stop(); operation?.abort(); });
   refreshControls();
   return {open, start: () => startCapture('conversation'), stop, speak, transcribe, ready: outputReady,
-    connected: () => Boolean(service), listening: () => session?.kind === 'conversation'};
+    connected: () => Boolean(service), transcriptionReady: () => Boolean(service && sttReady),
+    listening: () => session?.kind === 'conversation'};
 }

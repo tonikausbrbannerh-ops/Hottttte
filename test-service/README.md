@@ -1,6 +1,6 @@
 # HotteAI-Testsystem für lokale Projekte
 
-Das optionale Testsystem führt die vorhandenen Node-Tests eines lokalen Projekts aus. HotteAI übergibt das ZIP erst nach Freigabe. Der Dienst bindet sich an die Loopback-Adresse desselben Geräts oder Hosts, auf dem der Browser läuft.
+Das optionale Testsystem führt die vorhandenen Node-Tests eines lokalen Projekts aus. HotteAI 4.3.1 übergibt das Kandidaten-ZIP erst nach Freigabe. Der Dienst bindet sich an die Loopback-Adresse seines eigenen Rechners.
 
 ## Start
 
@@ -18,7 +18,11 @@ Starte den Dienst mit dem so erzeugten Zugangscode und dem tatsächlichen App-Ur
     export HOTTEAI_TEST_TOKEN='<dein erzeugter Zugangscode>'
     python3 test-service/server.py
 
-Die Testsystemadresse lautet http://127.0.0.1:8790. Für einen abweichenden Port kann der Startbefehl um --port ergänzt werden. Erlaube der App bei einer Browserabfrage den Zugriff auf die lokale Testsystemadresse.
+Auf demselben Rechner lautet die Testsystemadresse `http://127.0.0.1:8790`. Für einen abweichenden Port ergänze `--port`. Erlaube der App bei einer Browserabfrage den Zugriff auf die lokale Testsystemadresse.
+
+Für ein iPhone oder einen anderen Rechner verwende einen HTTPS-Reverse-Proxy mit gültigem Zertifikat, der an die Loopback-Adresse des Dienstes weiterleitet. Der Proxy muss `Authorization` und `Origin` weiterreichen sowie Uploads bis 32 MiB und eine Antwortzeit von mindestens 210 Sekunden zulassen. Setze `HOTTEAI_TEST_ORIGIN` auf den Ursprung der HotteAI-Web-App ohne Seitenpfad und ohne abschließenden Schrägstrich. Für die bestehende GitHub-Pages-Installation ist das `https://tonikausbrbannerh-ops.github.io`.
+
+Öffne **Programmieren → Lokales Projekt → Programmierchat**, klappe **Isolierter Testdienst** auf und trage die Adresse sowie den getrennten Zugangscode ein. Vor dem Testlauf zeigt die App die Zieladresse und fragt nach Freigabe für das Kandidaten-ZIP.
 
 ## Ausführung
 
@@ -29,7 +33,7 @@ Ein Durchlauf erhält maximal 90 Sekunden, 512 MiB Arbeitsspeicher, eine CPU und
 ## Schnittstelle und Prüfung
 
 - GET /health prüft die Verbindung zum Dienst.
-- POST /test erwartet die ZIP-Datei als application/zip und liefert Status, Protokoll und bei bestimmt ausgeführten Tests deren Anzahl. Zulässige Teststatus sind passed, failed und unavailable.
+- POST /test erwartet die ZIP-Datei als application/zip und liefert Status, Protokoll und bei ausgeführten Tests deren Anzahl. Zulässige Teststatus sind passed, failed und unavailable.
 - Origin muss HOTTEAI_TEST_ORIGIN entsprechen. GET und POST verlangen einen Bearer-Zugangscode. Vorab-Anfragen unterstützt der Dienst über OPTIONS.
 
 Die lokalen Regressionstests laufen mit Python-Standardbibliothek. Die zusätzliche Docker-Prüfung sendet tatsächlich ausgeführte Testdateien an den HTTP-Endpunkt und überprüft das Ergebnis und die Isolation.

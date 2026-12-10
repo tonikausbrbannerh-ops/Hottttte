@@ -827,6 +827,7 @@ class BrowserRegression(unittest.TestCase):
             self.assertEqual(self.requests, [])
 
     def test_local_programming_keeps_a_private_checkpoint_and_applies_only_the_reviewed_diff(self):
+        self.health['version'] = '4.3.0'
         baseline = {'src/main.js': 'export const limit = 1;\n', 'src/helper.js': 'export const step = 1;\n'}
         updated = {path: text.replace(' = 1;', ' = 2;') for path, text in baseline.items()}
         private_value = 'dev-private-browser-fixture'
@@ -840,16 +841,7 @@ class BrowserRegression(unittest.TestCase):
                     'summary': 'Wert geändert'}
 
         self.code_response = coding_response
-        dialogs = []
-
-        def consent(dialog):
-            dialogs.append(dialog.message)
-            if len(dialogs) == 1:
-                dialog.dismiss()
-            else:
-                dialog.accept()
-
-        self.page.on('dialog', consent)
+        self.page.on('dialog', lambda dialog: dialog.accept())
         with tempfile.TemporaryDirectory() as temporary:
             source = Path(temporary) / 'Agentprojekt.zip'
             with zipfile.ZipFile(source, 'w') as archive:
@@ -861,7 +853,9 @@ class BrowserRegression(unittest.TestCase):
             self.page.locator('#devProjectZipInput').set_input_files(source)
             expect(self.page.locator('#devJobTitle')).to_have_text('Agentprojekt')
             self.page.locator('#devAgentTask').fill('Erhöhe Grenze und Schritt in den beiden JavaScript-Dateien auf zwei.')
-            self.page.get_by_role('button', name='Auftrag planen').click()
+            self.page.locator('#devAgentSubmit').click()
+            expect(self.page.locator('#devAgentScope')).to_be_visible()
+            self.page.locator('#devAgentScopeDeny').click()
             expect(self.page.locator('#devAgentStatus')).to_contain_text('Auftrag angehalten')
             self.assertFalse(any(path == '/code' for path, _ in self.requests))
 
@@ -869,6 +863,7 @@ class BrowserRegression(unittest.TestCase):
             self.open_local_projects()
             expect(self.page.locator('#devAgentStatus')).to_contain_text('Auftrag angehalten')
             self.page.locator('#devAgentResume').click()
+            self.page.locator('#devAgentScopeAllow').click()
             apply = self.page.locator('#devAgentApply')
             expect(apply).to_be_visible(timeout=15000)
             expect(self.page.locator('#devAgentPlan')).to_contain_text('Grenze und Schritt anpassen')
@@ -949,6 +944,7 @@ class BrowserRegression(unittest.TestCase):
         self.page.route(re.compile(re.escape(self.origin) + r'/api/dev(?:$|/)'), fake_development)
         self.open(access=False)
         self.page.get_by_role('button', name='Programmieren').click()
+        self.page.locator('#devModeGitHub').click()
         expect(self.page.get_by_label('Entwicklungs-Worker')).to_be_empty()
         expect(self.page.get_by_label('Entwicklungs-Worker')).to_have_attribute('required', '')
         self.page.get_by_label('Entwicklungs-Worker').fill(self.origin)

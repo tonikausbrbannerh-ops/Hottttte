@@ -1,4 +1,4 @@
-# HotteAI 4.3.0 · Self-Development Edition
+# HotteAI 4.3.1 · Self-Development Edition
 
 HotteAI ist eine deutschsprachige Web-App für GitHub Pages. Chats, Projekte, Einstellungen und Gedächtnis liegen im Browser. Der Cloud-Modus nutzt einen geschützten Cloudflare Worker. Im Gerätemodus läuft die Text-KI direkt im Browser.
 
@@ -14,13 +14,15 @@ Die App kennt bereits die Adresse des produktiven Workers. Bestehende Benutzer �
 
 Auf einem neuen Gerät öffnest du **Einstellungen & Modelle**, gibst einmalig den privaten HotteAI-Zugangscode ein und tippst auf **Cloud verbinden**. Wenn du einen eigenen Worker verwendest, findest du das Adressfeld unter **Eigene Worker-Adresse**. Im Gerätemodus brauchst du keinen Cloud-Zugang.
 
+Auf dem iPhone öffnest du die HTTPS-Adresse der App in Safari und wählst über das Teilen-Menü **Zum Home-Bildschirm**. Bei einem Update verwende dieselbe Website-Adresse. Öffne die installierte App online, damit sie den neuen Stand laden kann. App-Daten gehören zur jeweiligen Origin aus Protokoll, Hostname und Port.
+
 [HotteAI öffnen](https://tonikausbrbannerh-ops.github.io/Hottttte/)
 
 ## Bestehende Installation aktualisieren
 
-1. Veröffentliche den vollständigen Inhalt von `dist/pages/` am bestehenden GitHub-Pages-Pfad. Bei der Veröffentlichung direkt aus dem Repository liegen die App-Dateien im Stammverzeichnis. Behalte Unterordner und Pfade bei, insbesondere `speech-samples/thorsten.mp3` und `speech-samples/mls.mp3`. Beide Dateien gehören zum Offline-Paket. Wenn sie bei einem früheren Upload ausgelassen wurden, ergänzt die vollständige Veröffentlichung die Hörproben. Der Service Worker lädt die neue Version beim nächsten Online-Besuch. Öffne die App anschließend erneut, falls noch die vorherige Version angezeigt wird. Im Kopfbereich sollte **HotteAI 4.3.0** stehen.
+1. Veröffentliche den vollständigen Inhalt von `dist/pages/` am bestehenden GitHub-Pages-Pfad. Bei der Veröffentlichung direkt aus dem Repository liegen die App-Dateien im Stammverzeichnis. Behalte Unterordner und Pfade bei, insbesondere `speech-samples/thorsten.mp3` und `speech-samples/mls.mp3`. Beide Dateien gehören zum Offline-Paket. Wenn sie bei einem früheren Upload ausgelassen wurden, ergänzt die vollständige Veröffentlichung die Hörproben. Der Service Worker lädt die neue Version beim nächsten Online-Besuch. Öffne die App anschließend erneut, falls noch die vorherige Version angezeigt wird. Im Kopfbereich sollte **HotteAI 4.3.1** stehen.
 2. Lass den mit GitHub verbundenen Cloudflare Worker aus demselben freigegebenen Commit bauen. Für eine manuelle Veröffentlichung bündelt `npx wrangler deploy --config wrangler.json` die Module für `hotteai-05d1`. `keep_vars` erhält die vorhandenen Dashboard-Variablen. Verwende `APP_TOKEN`, Anbieter-Secrets und den bisherigen erlaubten Ursprung weiter.
-3. Der Verbindungstest unter **Einstellungen & Modelle** zeigt **Server 4.3.0** an, sobald die neue Chat-Version aktiv ist. Lokale Projekte kannst du sofort im Programmierbereich öffnen. Für die GitHub-Entwicklung richtest du den separaten Entwicklungs-Worker ein.
+3. Unter **Einstellungen & Modelle → Versionen** siehst du die App-Version und den Stand des verbundenen Chat-Workers. Wähle **Versionen prüfen**, um beide Stände zu prüfen. Nach dem vollständigen Laden eines Updates erscheint **App aktualisieren**. Sobald der Chat-Worker dieses Releases aktiv ist, zeigt der Verbindungstest **Server 4.3.1** an. Für die GitHub-Entwicklung richtest du den separaten Entwicklungs-Worker ein.
 
 JSON-Chat-Backups bis 50 MiB enthalten Chats, Gedächtnis und die gespeicherten Dokumenttexte. Lade Originaldateien bei Bedarf einzeln im jeweiligen Chat herunter. Die Anbieter-Schlüssel bleiben im Worker. Der private Zugangscode wird separat vom Chat-Backup gespeichert. Backups gehören in einen privaten Speicher.
 
@@ -34,7 +36,9 @@ npm test
 npm run release
 ```
 
-`npm run build` legt die gebündelten Worker unter `dist/worker/` ab und führt ausschließlich Wrangler-Probeläufe aus. `npm run release` erzeugt `dist/HotteAI-4.3.0.zip`. Für die lokale Vorschau startet `npm start` den Pages-Ordner auf Port 3000. `npm run dev:chat` startet den Chat-Worker auf Port 8787 und `npm run dev` den Entwicklungs-Worker auf Port 8788.
+`npm run build` legt die gebündelten Worker unter `dist/worker/` ab und führt ausschließlich Wrangler-Probeläufe aus. `npm run release` erzeugt `dist/HotteAI-4.3.1.zip`. Für die lokale Vorschau startet `npm start` den Pages-Ordner auf Port 3000. `npm run dev:chat` startet den Chat-Worker auf Port 8787 und `npm run dev` den Entwicklungs-Worker auf Port 8788.
+
+Die Anleitung für das iPhone führt vom Entpacken über Working Copy und den GitHub-Pull-Request bis zur manuellen Freigabe und den zwei Cloudflare-Builds. [Installation vom iPhone](INSTALLATION-IPHONE.md)
 
 ## Sprachgespräch und eigene Stimme
 
@@ -50,13 +54,19 @@ Unter **Antwortstimme** ist der kostenlose lokale Dienst voreingestellt. Auf Wun
 
 Wähle **Programmieren → Lokales Projekt → Ordner öffnen**, um ein Projekt mitsamt Unterordnern zu übernehmen. Wähle dafür den gemeinsamen Projektordner, der beispielsweise alle 60 Unterordner enthält. Auf dem iPhone kannst du den Projektordner in der App **Dateien** gedrückt halten, **Komprimieren** wählen und die erzeugte Datei über **Projekt-ZIP öffnen** in HotteAI auswählen.
 
+Der Programmierbereich nutzt die volle Ansicht. Über **Dateien** blendest du den Projektbaum ein oder aus. Auf schmalen Bildschirmen wechselst du zwischen **Code-Editor** und **Programmierchat**.
+
 HotteAI übernimmt die Projektdateien mit ihren relativen Pfaden und speichert sie im Browserprofil. Der Dateibaum zeigt auch leere Ordner, wenn sie im ZIP als eigene Einträge enthalten sind. Öffne UTF-8-Textdateien bis 1 MiB im Editor. Du kannst nach Dateinamen oder im Quelltext suchen. Die Quelltextsuche liest bis zu 20 MiB der geeigneten Dateien. Mit **Projekt-ZIP exportieren** lädst du den bearbeiteten Stand herunter.
 
 Beim nächsten Besuch findest du den Stand unter **Gespeicherte Projekte**. Die importierten Daten bleiben auf dem Gerät. Der verfügbare Browserspeicher hängt vom Gerät ab.
 
 Ein Import unterstützt bis zu 20.000 Datei- und Ordnereinträge, 64 MiB je Datei und insgesamt 512 MiB Dateidaten. ZIP-Dateien dürfen einschließlich Metadaten bis zu 576 MiB groß sein. Das zentrale ZIP-Verzeichnis darf bis zu 64 MiB umfassen. HotteAI öffnet reguläre ZIP32-Dateien mit gespeicherten oder Deflate-komprimierten Einträgen. Dateipfade dürfen bis zu 1.024 UTF-8-Bytes und 64 Ebenen lang sein.
 
-Öffne im lokalen Projekt **KI-Entwicklungsauftrag** und wähle **Auftrag planen**. HotteAI bittet getrennt um die Freigabe für Projektübersicht und ausgewählte Quelltextpfade. Bereits freigegebene Pfade kann sie für den laufenden Auftrag erneut verwenden. Der Modellzugang läuft über den authentifizierten `/code`-Endpunkt des Chat-Workers ab 4.3.0. Die bestehenden Freigaben für kostenlose Modellanbieter gelten auch hier. HotteAI speichert den Entwurf als Zwischenstand, prüft die Struktur und zeigt den Vergleich. Mit **Änderungen übernehmen** schreibst du den geprüften Entwurf ins Projekt. **Letzte Übernahme rückgängig machen** stellt die vorherige Fassung wieder her.
+Öffne im lokalen Projekt den **Programmierchat** und gib deinen Auftrag ein. Mit einem verbundenen Sprachdienst kannst du **Diktieren** wählen. Über **Aufnahme beenden** fügst du den erkannten Text als bearbeitbaren Entwurf ein. **Auftrag senden** startet den Auftrag.
+
+HotteAI zeigt den vorgesehenen Projektkontext an. Du bestätigst einmal je Projektauftrag, dass die Projektübersicht und relevante Quelltextauszüge übermittelt werden dürfen. Die App kann lokale Ordner auflisten, nach Begriffen suchen, einzelne Zeilenbereiche lesen und dir bei offenen Entscheidungen eine Rückfrage stellen. Der Modellzugang läuft über den authentifizierten `/code`-Endpunkt eines kompatiblen Chat-Workers ab 4.3.0. Die bestehenden Freigaben für kostenlose Modellanbieter gelten auch hier.
+
+HotteAI speichert den Entwurf als Zwischenstand, prüft die Struktur und zeigt den Vergleich. Mit **Änderungen übernehmen** schreibst du den geprüften Entwurf ins Projekt. **Letzte Übernahme rückgängig machen** stellt anhand von bis zu fünf Sicherungspunkten frühere Projektstände wieder her. HotteAI prüft den aktuellen Stand der betroffenen Dateien vor dem Zurücksetzen.
 
 Für ausführbare Node-Tests trägst du unter **Isolierter Testdienst** die Adresse und den Zugangscode deines eigenen Testdienstes ein. Die App fragt vor dem ZIP-Transfer nach Freigabe. [Testdienst und Isolation](test-service/README.md)
 

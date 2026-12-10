@@ -1,3 +1,4 @@
+import {VERSION} from './math.js';
 export {DevelopmentJobs} from './dev/jobs.js';
 
 const DEFAULT_ORIGIN='https://tonikausbrbannerh-ops.github.io';
@@ -26,12 +27,12 @@ export default {
   async fetch(request,env) {
     const origin=request.headers.get('Origin');
     const allowed=allowedOrigin(env.DEV_FRONTEND_ORIGIN);
-    const cors=new Headers({'Cache-Control':'no-store','Vary':'Origin','X-Content-Type-Options':'nosniff'});
+    const cors=new Headers({'Cache-Control':'no-store','Vary':'Origin','X-Content-Type-Options':'nosniff','X-HotteAI-Version':VERSION});
     if(allowed&&origin===allowed){
       cors.set('Access-Control-Allow-Origin',allowed);
       cors.set('Access-Control-Allow-Methods','GET, POST, OPTIONS');
       cors.set('Access-Control-Allow-Headers','Authorization, Content-Type');
-      cors.set('Access-Control-Expose-Headers','Content-Disposition');
+      cors.set('Access-Control-Expose-Headers','Content-Disposition, X-HotteAI-Version');
     }
     const error=(message,status)=>Response.json({error:message},{status,headers:cors});
     if(!/^\/api\/dev(?:\/|$)/.test(new URL(request.url).pathname))return error('Unbekannter Endpunkt.',404);

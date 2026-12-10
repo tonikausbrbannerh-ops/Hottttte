@@ -4,6 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#0b0e13">
+  <meta name="hotteai-version" content="4.3.1">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <title>HotteAI – Deine eigene KI</title>
   <link rel="manifest" href="manifest.webmanifest">
@@ -62,6 +63,9 @@
           <div class="status">
             <span id="dot" class="dot" aria-hidden="true"></span><span id="status" role="status">Nicht verbunden</span>
           </div>
+          <div class="app-versions muted" id="headerVersions" aria-label="Softwareversionen">
+            <span id="headerFrontendVersion">Frontend 4.3.1</span><span id="headerServerVersion">Server ungeprüft</span>
+          </div>
           <button class="small project-pill" id="projectBtn" type="button" title="Projekt zuordnen" aria-haspopup="dialog">
             <span class="ui-icon" data-icon="folder" aria-hidden="true">▣</span><span id="projectBtnText">Projekt</span>
           </button>
@@ -75,7 +79,7 @@
       <div class="composer-wrap">
         <div id="pending"></div>
         <div class="composer">
-          <textarea id="prompt" placeholder="Frag HotteAI …" aria-label="Deine Nachricht"></textarea>
+          <textarea id="prompt" rows="1" placeholder="Frag HotteAI …" aria-label="Deine Nachricht"></textarea>
           <div class="tools" role="group" aria-label="Nachrichtenwerkzeuge">
             <div class="toolbar-left">
               <button id="attach" type="button" title="Textdatei, PDF, Word oder Excel hinzufügen" aria-label="Datei hinzufügen">
@@ -96,8 +100,8 @@
               <button id="voice" type="button" title="Spracheingabe" aria-label="Spracheingabe">
                 <span class="ui-icon" data-icon="mic" aria-hidden="true">🎙</span>
               </button>
-              <button id="voiceConversationOpen" type="button" aria-haspopup="dialog">
-                <span class="ui-icon" aria-hidden="true">◉</span> Sprachgespräch
+              <button id="voiceConversationOpen" type="button" aria-label="Sprachgespräch" title="Sprachgespräch" aria-haspopup="dialog">
+                <span class="ui-icon" aria-hidden="true">◉</span><span class="button-label">Sprachgespräch</span>
               </button>
             </div>
             <div class="toolbar-right">
@@ -170,6 +174,15 @@
           <label class="row checkbox-row"><input type="checkbox" id="allowPaidUsage"> Kostenpflichtige KI-Anfragen für diesen Worker erlauben</label>
           <p class="muted">Standardmäßig verwendet der Worker nur ausdrücklich als kostenfrei konfigurierte Modelle und Zugänge. Die Kostenfreigabe gilt zusätzlich zu den Einstellungen deines Workers.</p>
         </section>
+      </section>
+      <section class="settings-section" aria-labelledby="versionsTitle">
+        <h3 id="versionsTitle">Versionen</h3>
+        <p id="versionInfo" class="muted" role="status"></p>
+        <div class="row">
+          <button id="checkAppUpdate" type="button">Versionen prüfen</button>
+          <button id="applyAppUpdate" class="primary" type="button" hidden>App aktualisieren</button>
+        </div>
+        <p id="appUpdateStatus" class="muted" role="status"></p>
       </section>
       <section class="settings-section" aria-labelledby="answerSettingsTitle">
         <h3 id="answerSettingsTitle">Antworten</h3>
@@ -309,13 +322,25 @@
 
   <dialog id="devDialog" aria-labelledby="devTitle">
     <header class="dialog-head">
-      <h2 id="devTitle">Programmierbereich</h2>
+      <div>
+        <h2 id="devTitle">Programmierbereich</h2>
+        <small id="devWorkspaceVersion" class="muted" aria-label="Softwareversionen"></small>
+      </div>
       <button class="flat icon-button" data-close type="button" aria-label="Programmierbereich schließen"><span class="ui-icon" data-icon="close" aria-hidden="true">×</span></button>
     </header>
     <div class="dialog-body dev-body">
-      <div class="dev-panels" role="group" aria-label="Projektquellen">
-        <button id="devModeLocal" type="button" aria-pressed="false">Lokales Projekt</button>
-        <button id="devModeGitHub" type="button" aria-pressed="true">GitHub</button>
+      <div class="dev-topbar">
+        <div class="dev-topbar-group" role="group" aria-label="Projektquellen">
+          <button id="devModeLocal" type="button" aria-pressed="true">Lokales Projekt</button>
+          <button id="devModeGitHub" type="button" aria-pressed="false">GitHub</button>
+        </div>
+        <div class="dev-topbar-group">
+          <button id="devFilesToggle" type="button" aria-expanded="true" aria-controls="devWorkspaceSidebar" hidden>Dateien</button>
+          <div id="devSurfaceTabs" class="dev-topbar-group" role="group" aria-label="Arbeitsbereiche" hidden>
+            <button id="devViewEditor" type="button" aria-pressed="true" aria-controls="devMain">Code-Editor</button>
+            <button id="devViewChat" type="button" aria-pressed="false" aria-controls="devCodingChat">Programmierchat</button>
+          </div>
+        </div>
       </div>
       <form id="devConnect" class="dev-connect">
         <label class="field">Entwicklungs-Worker
@@ -330,7 +355,8 @@
       </form>
       <p id="devNotice" class="dev-notice" role="status" hidden></p>
       <div id="devWorkspace" class="dev-workspace" hidden>
-        <aside class="dev-sidebar" aria-label="Entwicklungsaufträge und Dateien">
+        <div id="devFilesShade" class="dev-files-shade" aria-hidden="true" hidden></div>
+        <aside id="devWorkspaceSidebar" class="dev-sidebar" aria-label="Projekte und Dateien">
           <div id="devLocalSidebar" class="dev-sidebar-section" hidden>
             <div class="row">
               <button id="devFolderOpen" class="primary small" type="button">Ordner öffnen</button>
@@ -352,12 +378,6 @@
               <button id="devRepositoryVerify" class="small" type="button" hidden>GitHub-Zugang prüfen</button>
               <a id="devRepositorySetup" class="muted" href="https://github.com/tonikausbrbannerh-ops/Hottttte#github-entwicklung-einrichten" target="_blank" rel="noopener noreferrer" hidden>GitHub-Zugang einrichten</a>
             </div>
-            <form id="devCreate">
-              <label class="field">Entwicklungsauftrag
-                <textarea id="devTask" rows="3" maxlength="8000" required placeholder="Beschreibe die gewünschte Änderung"></textarea>
-              </label>
-              <button type="submit" class="primary">Auftrag starten</button>
-            </form>
             <label class="field">Gespeicherte Aufträge <select id="devJobs"></select></label>
             <div class="row dev-sidebar-actions">
               <button id="devRefresh" class="small" type="button">Aktualisieren</button>
@@ -375,39 +395,117 @@
             <div id="devTree" aria-label="Dateibaum"></div>
           </section>
         </aside>
-        <div class="dev-main">
-          <p id="devEmpty" class="muted">Wähle einen gespeicherten Auftrag oder starte einen neuen.</p>
-          <section id="devJob" aria-labelledby="devJobTitle" hidden>
-            <h3 id="devJobTitle"></h3>
-            <div id="devRemoteDetails">
-              <div id="devProgressLabel" class="dev-progress-label" role="status"></div>
-              <progress id="devProgress" max="9" value="0" aria-label="Entwicklungsfortschritt"></progress>
-              <p id="devVersion" class="muted"></p>
-              <div class="row dev-actions">
-                <button id="devStop" class="small" type="button" hidden>Stopp</button>
-                <button id="devResume" class="small" type="button" hidden>Fortsetzen</button>
-                <button id="devApprove" class="primary small" type="button" hidden>Pull Request freigeben</button>
-                <button id="devZip" class="small" type="button" hidden>ZIP laden</button>
-                <a id="devGitHub" target="_blank" rel="noopener noreferrer" hidden>Entwicklungsbranch</a>
-                <a id="devPR" target="_blank" rel="noopener noreferrer" hidden>Pull Request</a>
+        <div id="devStage" class="dev-stage">
+          <div id="devMain" class="dev-main">
+            <p id="devEmpty" class="muted">Wähle einen gespeicherten Auftrag oder starte einen neuen.</p>
+            <section id="devJob" aria-labelledby="devJobTitle" hidden>
+              <h3 id="devJobTitle"></h3>
+              <div id="devRemoteDetails">
+                <div id="devProgressLabel" class="dev-progress-label" role="status"></div>
+                <progress id="devProgress" max="9" value="0" aria-label="Entwicklungsfortschritt"></progress>
+                <p id="devVersion" class="muted"></p>
+                <div class="row dev-actions">
+                  <button id="devStop" class="small" type="button" hidden>Stopp</button>
+                  <button id="devResume" class="small" type="button" hidden>Fortsetzen</button>
+                  <button id="devApprove" class="primary small" type="button" hidden>Pull Request freigeben</button>
+                  <button id="devZip" class="small" type="button" hidden>ZIP laden</button>
+                  <a id="devGitHub" target="_blank" rel="noopener noreferrer" hidden>Entwicklungsbranch</a>
+                  <a id="devPR" target="_blank" rel="noopener noreferrer" hidden>Pull Request</a>
+                </div>
               </div>
-            </div>
-            <div id="devLocalDetails" hidden>
-              <p id="devProjectInfo" class="muted"></p>
-              <div class="row dev-actions">
-                <button id="devLocalZip" class="small primary" type="button">Projekt-ZIP exportieren</button>
-                <button id="devLocalRemove" class="small danger" type="button">Lokales Projekt entfernen</button>
+              <div id="devLocalDetails" hidden>
+                <p id="devProjectInfo" class="muted"></p>
+                <div class="row dev-actions">
+                  <button id="devLocalZip" class="small primary" type="button">Projekt-ZIP exportieren</button>
+                  <button id="devLocalRemove" class="small danger" type="button">Lokales Projekt entfernen</button>
+                </div>
               </div>
-              <details id="devAgentPanel" open>
-                <summary>KI-Entwicklungsauftrag</summary>
-                <form id="devAgentCreate">
-                  <label class="field">Auftrag
-                    <textarea id="devAgentTask" rows="3" maxlength="6500" required placeholder="Beschreibe die gewünschte Änderung"></textarea>
-                  </label>
-                  <button class="primary small" type="submit">Auftrag planen</button>
+              <div id="devPanels" class="dev-panels" role="group" aria-label="Projektansichten">
+                <button type="button" data-dev-pane="overview" aria-pressed="true">Übersicht</button>
+                <button type="button" data-dev-pane="editor" aria-pressed="false">Code-Editor</button>
+                <button type="button" data-dev-pane="diff" aria-pressed="false">Diff</button>
+                <button type="button" data-dev-pane="tests" aria-pressed="false">Tests &amp; Fehler</button>
+                <button type="button" data-dev-pane="history" aria-pressed="false">Versionen</button>
+              </div>
+              <section id="devOverview" aria-label="Auftragsübersicht">
+                <details open>
+                  <summary>Entwicklungsplan</summary>
+                  <ol id="devPlan"></ol>
+                  <p id="devPlanEmpty" class="muted">Der Plan erscheint nach der Analyse.</p>
+                </details>
+                <details id="devSummaryWrap" open hidden>
+                  <summary>Änderungsdokumentation</summary>
+                  <p id="devSummary"></p>
+                </details>
+              </section>
+              <section id="devEditor" aria-label="Code-Editor" hidden>
+                <form id="devNewFile" class="dev-search" hidden>
+                  <input id="devNewPath" type="text" aria-label="Pfad der neuen Datei" placeholder="Pfad der neuen Datei" autocomplete="off" maxlength="500" required>
+                  <button type="submit" class="small">Datei anlegen</button>
                 </form>
-                <p class="muted">Die Projektkopie bleibt im Browser. Vor einem Modellaufruf siehst du die dafür ausgewählten Dateipfade.</p>
-                <details>
+                <p id="devEditorEmpty" class="muted">Wähle eine Textdatei im Dateibaum.</p>
+                <div id="devSource" hidden>
+                  <p id="devPath" class="dev-code-path" tabindex="-1"></p>
+                  <p id="devBinary" class="muted" hidden>Diese Datei ist im Originalformat verfügbar.</p>
+                  <div id="devCodeWrap" class="dev-code">
+                    <pre id="devHighlight" aria-hidden="true"></pre>
+                    <textarea id="devCode" aria-label="Quellcode" wrap="off" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea>
+                  </div>
+                  <div class="row dev-editor-actions">
+                    <button id="devSave" class="small primary" type="button" hidden>Änderung testen</button>
+                    <button id="devDelete" class="small danger" type="button" hidden>Datei entfernen</button>
+                    <button id="devLocalFileDownload" class="small" type="button" hidden>Datei herunterladen</button>
+                  </div>
+                </div>
+              </section>
+              <section id="devDiff" aria-label="Änderungsvergleich" hidden><pre id="devDiffCode" tabindex="0"></pre></section>
+              <section id="devTests" aria-label="Testkonsole und Fehlerprotokoll" hidden>
+                <div class="row"><h4>Testkonsole</h4><a id="devTestUrl" target="_blank" rel="noopener noreferrer" hidden>GitHub Actions ansehen</a></div>
+                <p id="devTestStatus" class="muted"></p>
+                <pre id="devTestLog" tabindex="0" hidden></pre>
+                <h4>Entwicklungs- und Fehlerprotokoll</h4>
+                <pre id="devLogs" tabindex="0"></pre>
+              </section>
+              <section id="devHistory" aria-label="Versionsverwaltung" hidden>
+                <p id="devBackup" class="muted"></p>
+                <ul id="devRevisions"></ul>
+                <form id="devRollback" class="dev-search" hidden>
+                  <label class="field">Getesteten Stand wiederherstellen <select id="devRollbackSha" required></select></label>
+                  <button type="submit" class="small">Wiederherstellen</button>
+                </form>
+              </section>
+            </section>
+          </div>
+          <section id="devCodingChat" class="dev-coding-workspace" aria-labelledby="devCodingTitle" hidden>
+            <header class="dev-coding-head">
+              <h3 id="devCodingTitle">Programmierchat</h3>
+            </header>
+            <section id="devAgentPanel" class="dev-coding-layout" hidden>
+              <div class="dev-coding-content">
+                <div id="devAgentTranscript" class="dev-coding-transcript" role="log" aria-label="Programmierverlauf" aria-live="polite"></div>
+                <p id="devAgentStatus" class="dev-coding-status" role="status"></p>
+                <div id="devAgentScope" class="dev-agent-scope" hidden>
+                  <p id="devAgentScopeDetails">Ausgewählter Projektkontext</p>
+                  <pre id="devAgentSharing" class="dev-log" hidden></pre>
+                  <div class="row">
+                    <button id="devAgentScopeAllow" type="button" class="primary small" hidden>Freigeben</button>
+                    <button id="devAgentScopeDeny" type="button" class="small" hidden>Nicht senden</button>
+                  </div>
+                </div>
+                <ol id="devAgentPlan" hidden></ol>
+                <details id="devAgentChecksWrap" hidden><summary>Prüfprotokoll</summary><pre id="devAgentChecks" class="dev-log"></pre></details>
+                <details id="devAgentDiffWrap" open hidden><summary>Vorgeschlagene Änderungen</summary><pre id="devAgentDiff" class="dev-log"></pre></details>
+                <p id="devAgentSummary" hidden></p>
+                <p id="devAgentBackup" class="muted" hidden></p>
+                <div class="row dev-actions">
+                  <button id="devAgentPause" type="button" class="small" hidden>Anhalten</button>
+                  <button id="devAgentResume" type="button" class="small" hidden>Fortsetzen</button>
+                  <button id="devAgentApply" type="button" class="small primary" hidden>Änderungen übernehmen</button>
+                  <button id="devAgentRollback" type="button" class="small" hidden>Letzte Übernahme rückgängig machen</button>
+                  <button id="devAgentReport" type="button" class="small" hidden>Entwicklungsbericht speichern</button>
+                  <button id="devAgentZip" type="button" class="small" hidden>Kandidaten-ZIP speichern</button>
+                </div>
+                <details class="dev-runner-settings">
                   <summary>Isolierter Testdienst</summary>
                   <label class="field">Adresse des Testdienstes
                     <input id="devAgentTestUrl" type="url" autocomplete="off" placeholder="http://127.0.0.1:8790">
@@ -416,73 +514,28 @@
                     <input id="devAgentTestToken" type="password" autocomplete="off">
                   </label>
                 </details>
-                <p id="devAgentStatus" role="status"></p>
-                <div class="row dev-actions">
-                  <button id="devAgentPause" type="button" class="small" hidden>Anhalten</button>
-                  <button id="devAgentResume" type="button" class="small" hidden>Fortsetzen</button>
-                  <button id="devAgentApply" type="button" class="small primary" hidden>Änderungen übernehmen</button>
-                  <button id="devAgentRollback" type="button" class="small" hidden>Letzte Übernahme rückgängig machen</button>
-                  <button id="devAgentReport" type="button" class="small" hidden>Entwicklungsbericht speichern</button>
-                </div>
-                <ol id="devAgentPlan" hidden></ol>
-                <pre id="devAgentSharing" class="dev-log" hidden></pre>
-                <details id="devAgentChecksWrap" hidden><summary>Prüfprotokoll</summary><pre id="devAgentChecks" class="dev-log"></pre></details>
-                <details id="devAgentDiffWrap" open hidden><summary>Vorgeschlagene Änderungen</summary><pre id="devAgentDiff" class="dev-log"></pre></details>
-                <p id="devAgentSummary" hidden></p>
-              </details>
-            </div>
-            <div id="devPanels" class="dev-panels" role="group" aria-label="Projektansichten">
-              <button type="button" data-dev-pane="overview" aria-pressed="true">Übersicht</button>
-              <button type="button" data-dev-pane="editor" aria-pressed="false">Code-Editor</button>
-              <button type="button" data-dev-pane="diff" aria-pressed="false">Diff</button>
-              <button type="button" data-dev-pane="tests" aria-pressed="false">Tests &amp; Fehler</button>
-              <button type="button" data-dev-pane="history" aria-pressed="false">Versionen</button>
-            </div>
-            <section id="devOverview" aria-label="Auftragsübersicht">
-              <details open>
-                <summary>Entwicklungsplan</summary>
-                <ol id="devPlan"></ol>
-                <p id="devPlanEmpty" class="muted">Der Plan erscheint nach der Analyse.</p>
-              </details>
-              <details id="devSummaryWrap" open hidden>
-                <summary>Änderungsdokumentation</summary>
-                <p id="devSummary"></p>
-              </details>
-            </section>
-            <section id="devEditor" aria-label="Code-Editor" hidden>
-              <form id="devNewFile" class="dev-search" hidden>
-                <input id="devNewPath" type="text" aria-label="Pfad der neuen Datei" placeholder="Pfad der neuen Datei" autocomplete="off" maxlength="500" required>
-                <button type="submit" class="small">Datei anlegen</button>
-              </form>
-              <p id="devEditorEmpty" class="muted">Wähle eine Textdatei im Dateibaum.</p>
-              <div id="devSource" hidden>
-                <p id="devPath" class="dev-code-path"></p>
-                <p id="devBinary" class="muted" hidden>Diese Datei ist im Originalformat verfügbar.</p>
-                <div id="devCodeWrap" class="dev-code">
-                  <pre id="devHighlight" aria-hidden="true"></pre>
-                  <textarea id="devCode" aria-label="Quellcode" wrap="off" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea>
-                </div>
-                <div class="row dev-editor-actions">
-                  <button id="devSave" class="small primary" type="button" hidden>Änderung testen</button>
-                  <button id="devDelete" class="small danger" type="button" hidden>Datei entfernen</button>
-                  <button id="devLocalFileDownload" class="small" type="button" hidden>Datei herunterladen</button>
-                </div>
               </div>
+              <form id="devAgentCreate" class="dev-coding-composer">
+                <label class="field">Auftrag
+                  <textarea id="devAgentTask" rows="1" maxlength="6500" required placeholder="Beschreibe die gewünschte Änderung"></textarea>
+                </label>
+                <div class="row">
+                  <button id="devAgentSubmit" class="primary" type="submit">Auftrag planen</button>
+                  <button id="devAgentDictate" type="button" hidden>Auftrag diktieren</button>
+                </div>
+                <p id="devAgentDictationStatus" class="muted" role="status" hidden></p>
+              </form>
             </section>
-            <section id="devDiff" aria-label="Änderungsvergleich" hidden><pre id="devDiffCode" tabindex="0"></pre></section>
-            <section id="devTests" aria-label="Testkonsole und Fehlerprotokoll" hidden>
-              <div class="row"><h4>Testkonsole</h4><a id="devTestUrl" target="_blank" rel="noopener noreferrer" hidden>GitHub Actions ansehen</a></div>
-              <p id="devTestStatus" class="muted"></p>
-              <pre id="devTestLog" tabindex="0" hidden></pre>
-              <h4>Entwicklungs- und Fehlerprotokoll</h4>
-              <pre id="devLogs" tabindex="0"></pre>
-            </section>
-            <section id="devHistory" aria-label="Versionsverwaltung" hidden>
-              <p id="devBackup" class="muted"></p>
-              <ul id="devRevisions"></ul>
-              <form id="devRollback" class="dev-search" hidden>
-                <label class="field">Getesteten Stand wiederherstellen <select id="devRollbackSha" required></select></label>
-                <button type="submit" class="small">Wiederherstellen</button>
+            <section id="devRemoteComposer" class="dev-coding-layout" hidden>
+              <div class="dev-coding-content dev-coding-transcript" aria-label="Ausgewählter Entwicklungsauftrag">
+                <p id="devRemoteChatTask" class="dev-coding-message" hidden></p>
+                <p id="devRemoteChatSummary" class="dev-coding-message" hidden></p>
+              </div>
+              <form id="devCreate" class="dev-coding-composer">
+                <label class="field">Entwicklungsauftrag
+                  <textarea id="devTask" rows="4" maxlength="8000" required placeholder="Beschreibe die gewünschte Änderung"></textarea>
+                </label>
+                <button type="submit" class="primary">Auftrag starten</button>
               </form>
             </section>
           </section>
@@ -566,6 +619,7 @@
   <div id="toast" hidden role="status"></div>
 <script type="module">
 import {VERSION,directAnswer} from './math.js';
+import {MIN_CHAT_WORKER_VERSION,MIN_CODING_WORKER_VERSION,mountAppUpdates,workerCompatibility} from './version.js';
 import {localModelInfo, localModelStatus, installLocalModel, removeLocalModel, generateLocalReply} from './local-model.js';
 import {SPEECH_PREVIEWS,maleGermanVoices,selectSpeechVoice,speechSettings,speechText,speechSegments} from './speech.js';
 import {NEURAL_VOICES,neuralVoiceStatus,installNeuralVoice,removeNeuralVoice,generateNeuralSpeech} from './neural-speech.js';
@@ -576,7 +630,7 @@ import {initDevWorkspace} from './dev-ui.js';
 import {initVoiceConversation} from './voice-conversation.js';
 
 const $=id=>document.getElementById(id); const key='hotteai-v1'; const uid=()=>globalThis.crypto?.randomUUID?.()||Date.now().toString(36)+Math.random().toString(36).slice(2); const base={chats:[],memories:[],active:null,settings:{model:'auto',persona:'Antworte auf Deutsch, verständlich, direkt und praktisch. Gib Unsicherheit offen an.',temp:0.6,theme:'dark',autoMemory:true,autoContinue:true,qualityCheck:true,allowProviderFallback:false,allowPaidUsage:false,paidWorker:null,executionMode:'cloud',speechStyle:'hotte',speechVoice:''}}; let state;try{state=JSON.parse(localStorage.getItem(key))||structuredClone(base)}catch{state=structuredClone(base)} state.settings={...base.settings,...state.settings};state.settings.speechStyle=speechStyle(state.settings.speechStyle);if(typeof state.settings.speechVoice!=='string')state.settings.speechVoice='';let generation=null,loading=false,attachments=[],attachmentContext=0,documentReads=0,pendingImage=null,imagePreparing=false,research=false,deep=false,toastTimer,recognition=null;const MODELS=['auto','openai/gpt-oss-20b','openai/gpt-oss-120b'];if(!MODELS.includes(state.settings.model))state.settings.model='auto';const ACCESS='hotteai-cloud-access-v2';let access={url:'',token:'',remember:false};try{access={...access,...JSON.parse(localStorage.getItem(ACCESS)||'{}')}}catch{};const DEFAULT_WORKER='https://hotteai-05d1.tonikausbrbannerh.workers.dev';
-let lastHealth=null,lastProvider=null,workerVersion=null,connectionError=null,connectionErrorDetail=null;
+let lastHealth=null,lastProvider=null,connectionError=null,connectionErrorDetail=null;
 let accessProbe=null;
 const providerStatuses=new Map();
 let modelStatus=null, modelInstall=null, localStatusCheck=0;
@@ -653,6 +707,7 @@ function newChat(){
   research=false;
   deep=false;
   $('prompt').value='';
+  resizeChatPrompt();
   $('searchHistory').value='';
   $('filterProject').value='';
   renderToggles();
@@ -1085,6 +1140,7 @@ function renderEngineSettings(){
   $('unloadModel').hidden=!ready();
   $('cloudEndpointHint').textContent=access.url&&access.url!==DEFAULT_WORKER?'Ein eigener Worker ist für diesen Zugang gespeichert.':'Die HotteAI-Serveradresse ist voreingestellt.';
   $('engineInfo').textContent=connectionErrorDetail||(lastHealth?healthDescription(lastHealth):accessProbe?'Gespeicherter Zugang wird geprüft …':ready()?'Cloud-Zugang eingerichtet. Anbieter noch nicht geprüft.':'Noch kein Cloud-Zugang eingerichtet.');
+  renderVersionInfo();
   if(!modelInstall)$('localModelInfo').textContent=modelStatus?.message||'Prüfe, ob dieses Gerät das lokale Modell ausführen kann.';
   renderProviders();
 }
@@ -1182,7 +1238,6 @@ function renderProviders(){
 function forgetProviderStatus(){
   lastHealth=null;
   lastProvider=null;
-  workerVersion=null;
   connectionError=null;
   connectionErrorDetail=null;
   providerStatuses.clear();
@@ -1256,8 +1311,8 @@ async function streamedReply(response,signal,{onCheckpoint,onWaiting}){
     reader.releaseLock();
   }
 }
-async function cloudRequest(configuration,path,body,signal,streamEvents){
-  if(localOnly()&&path!=='/code')throw Error('Cloud-Anfragen sind im lokalen Modus gesperrt.');
+async function cloudRequest(configuration,path,body,signal,streamEvents,{allowLocalHealth=false}={}){
+  if(localOnly()&&path!=='/code'&&!(allowLocalHealth&&path==='/health'))throw Error('Cloud-Anfragen sind im lokalen Modus gesperrt.');
   let response;
   try{
     response=await fetch(endpoint(configuration.url)+path,{
@@ -1293,14 +1348,22 @@ async function cloudRequest(configuration,path,body,signal,streamEvents){
 }
 async function askLocalModel({stage,system,input,maxTokens,signal}){
   if(!ready())throw Error('Richte zuerst den Chat-Zugang unter Einstellungen & Modelle ein. Das Projekt bleibt im Browser.');
+  const configuration=access;
   try{
-    const data=await cloudRequest({...access},'/code',{
+    if(!workerCompatibility(lastHealth).localCoding){
+      const health=await checkCloudHealth(configuration,signal,{allowLocalHealth:true});
+      signal?.throwIfAborted();
+      if(!sameAccess(configuration,access))throw Error('Der Chat-Zugang wurde während der Prüfung gewechselt.');
+      applyHealth(health);
+      if(!workerCompatibility(health).localCoding)throw Error('Aktualisiere den Chat-Worker auf HotteAI '+MIN_CODING_WORKER_VERSION+' oder neuer mit aktiviertem Programmier-Protokoll.');
+    }
+    const data=await cloudRequest(configuration,'/code',{
       stage,system,input,maxTokens,consent:true,allowProviderFallback:state.settings.allowProviderFallback===true
     },signal);
     if(!data.result||typeof data.result!=='object'||Array.isArray(data.result))throw Error('Antwort des Programmiermodells ist ungültig.');
     return data.result;
   }catch(error){
-    if(error.status===404)throw Error('Für lokale Programmieraufträge benötigt dein Chat-Worker HotteAI 4.3.0.');
+    if(error.status===404)throw Error('Für lokale Programmieraufträge benötigt dein Chat-Worker HotteAI '+MIN_CODING_WORKER_VERSION+' oder neuer.');
     if(error.data){
       error.retryable=error.data.retryable===true;
       error.retryAfter=error.data.retryAfter;
@@ -1314,12 +1377,24 @@ function healthDescription(health){
   const provider=primary?.message||(health.primaryReady===true?'Groq-Modellliste erreichbar.':'Groq-Verfügbarkeit nicht bestätigt.');
   const alternatives=Array.isArray(health.fallbackProviders)&&health.fallbackProviders.length?' Ersatzanbieter konfiguriert · '+health.fallbackProviders.join(', ')+'.'+(state.settings.allowProviderFallback?' Freigabe in App aktiv.':' Freigabe in App aus.') : '';
   const vision=health.imageAnalysis===true?' Bildanalyse konfiguriert.':'';
-  const update=safeWorkerVersion(health.version)?'':' Cloud-KI benötigt Worker-Version 3.2 oder neuer.';
-  return 'Worker verbunden · Server '+(health.version||'unbekannt')+'. '+provider+alternatives+vision+update;
+  const compatibility=workerCompatibility(health);
+  const update=compatibility.chat?'':' Aktualisiere den Chat-Worker. Mindestversion '+MIN_CHAT_WORKER_VERSION+'.';
+  return 'Worker verbunden · Server '+(compatibility.version||'unbekannt')+'. '+provider+alternatives+vision+update;
 }
-function safeWorkerVersion(version){
-  const match=String(version||'').match(/^(\d+)\.(\d+)(?:\.|$)/);
-  return Boolean(match&&(Number(match[1])>3||(Number(match[1])===3&&Number(match[2])>=2)));
+function renderVersionInfo(){
+  const status=workerCompatibility(lastHealth);
+  const serverLabel='Server '+(status.version||'ungeprüft');
+  let detail='Verbinde deinen Chat-Worker, um seine Version und Funktionen zu prüfen.';
+  if(lastHealth){
+    if(!status.chat)detail='Der Server benötigt ein Update für den geschützten Cloud-Chat. Mindestversion '+MIN_CHAT_WORKER_VERSION+'.';
+    else if(!status.localCoding)detail='Der Cloud-Chat ist kompatibel. Lokale Programmieraufträge benötigen einen Chat-Worker ab '+MIN_CODING_WORKER_VERSION+' mit Programmier-Protokoll.';
+    else if(status.revision<0)detail='Der Server ist älter als das Frontend. Cloud-Chat und Programmieren sind kompatibel.';
+    else if(status.revision>0)detail='Der Server ist neuer als das Frontend. Cloud-Chat und Programmieren sind kompatibel.';
+    else detail='Cloud-Chat und Programmieren sind kompatibel.';
+  }
+  const info='Frontend '+VERSION+' · '+serverLabel+'. '+(connectionErrorDetail||detail);
+  if($('headerServerVersion').textContent!==serverLabel)$('headerServerVersion').textContent=serverLabel;
+  if($('versionInfo').textContent!==info)$('versionInfo').textContent=info;
 }
 function applyHealth(health){
   if(health?.ok!==true||health.calculator!==true)throw Error('Unerwartete Worker-Antwort. Prüfe die Worker-Bereitstellung.');
@@ -1327,12 +1402,12 @@ function applyHealth(health){
   lastProvider=null;
   connectionError=null;
   connectionErrorDetail=null;
-  workerVersion=health.version;
   recordProviderData(health);
   if(health.primary&&!providerStatuses.has('Groq\n'))recordProviderData({providers:[{provider:'Groq',...health.primary}]});
   renderEngineSettings();
 }
 function connectedStatus(){
+  renderVersionInfo();
   if(localOnly()){
     if(modelInstall){setStatus('Modelldownload …','busy');return}
     if(modelStatus?.state==='installed'){setStatus('Lokales Modell bereit','ready');return}
@@ -1349,15 +1424,26 @@ function connectedStatus(){
     setStatus(failed?label+' eingeschränkt':label,failed?'':'ready');
     return;
   }
-  if(lastHealth&&!safeWorkerVersion(workerVersion)){setStatus('Worker-Update erforderlich');return}
+  if(lastHealth&&!workerCompatibility(lastHealth).chat){setStatus('Worker-Update erforderlich');return}
   if(lastHealth?.primaryReady===true){setStatus('Groq erreichbar','ready');return}
   if(lastHealth){setStatus('KI eingeschränkt');return}
   setStatus('Cloud konfiguriert');
 }
-function checkCloudHealth(configuration,signal){
+function checkCloudHealth(configuration,signal,options){
   if(accessProbe&&sameAccess(accessProbe.configuration,configuration))return accessProbe.pending;
   const deadline=AbortSignal.timeout(20000);
-  return cloudRequest(configuration,'/health',null,signal?AbortSignal.any([signal,deadline]):deadline);
+  return cloudRequest(configuration,'/health',null,signal?AbortSignal.any([signal,deadline]):deadline,undefined,options);
+}
+async function checkServerVersion(){
+  if(!ready()||localOnly()||loading||generating())return;
+  const configuration=access;
+  try{
+    const health=await checkCloudHealth(configuration);
+    if(sameAccess(configuration,access))applyHealth(health);
+  }catch(error){
+    if(sameAccess(configuration,access))showHealthError(error);
+  }
+  if(!generating()&&!loading)connectedStatus();
 }
 function showHealthError(error){
   const timedOut=error?.name==='TimeoutError';
@@ -1408,7 +1494,7 @@ async function loadModel(){
     storeAccess(candidate);
     applyHealth(health);
     connectedStatus();
-    toast(safeWorkerVersion(health.version)?'Anbieterstatus aktualisiert.':'Worker verbunden. Aktualisiere ihn auf Version 3.2.');
+    toast(workerCompatibility(health).chat?'Anbieterstatus aktualisiert.':'Worker verbunden. Aktualisiere ihn auf Version '+MIN_CHAT_WORKER_VERSION+' oder neuer.');
     return true;
   }catch(error){
     showHealthError(error);
@@ -1697,13 +1783,13 @@ async function generate(chat,existing=null,image=null,sentMessageId=null,externa
     if(!usingLocal){
       connectionError=null;
       if(navigator.onLine===false)throw Object.assign(Error('Keine Internetverbindung zum Worker.'),{kind:'network'});
-      if(!safeWorkerVersion(workerVersion)){
+      if(!workerCompatibility(lastHealth).chat){
         setStatus('Prüft Worker …','busy');
         const health=await checkCloudHealth(configuration,controller.signal);
         if(generation!==request)return;
         if(controller.signal.aborted)throw controller.signal.reason;
         applyHealth(health);
-        if(!safeWorkerVersion(workerVersion))throw Error('Aktualisiere deinen Worker auf HotteAI 3.2, um den Kostenschutz zu aktivieren.');
+        if(!workerCompatibility(health).chat)throw Error('Aktualisiere deinen Worker auf HotteAI '+MIN_CHAT_WORKER_VERSION+' oder neuer, um den Kostenschutz zu aktivieren.');
       }
     }
     const parts=state.settings.autoContinue&&!existing&&!analyzingImage&&!usingLocal&&!last.voice?2:1;
@@ -1880,6 +1966,7 @@ async function send(){
   pendingImage=null;
   renderPending();
   $('prompt').value='';
+  resizeChatPrompt();
   if(!message.files.length)save();
   return generate(chat,null,image,message.id);
 }
@@ -2263,6 +2350,7 @@ function voice(){
       if(recognition!==session)return;
       const prompt=$('prompt');
       prompt.value+=(prompt.value?' ':'')+e.results[0][0].transcript;
+      resizeChatPrompt();
     };
     session.onend=()=>{
       if(recognition!==session)return;
@@ -2639,6 +2727,7 @@ $('calcInsert').onclick=()=>{
   if(!calculatorResult)return;
   const prompt=$('prompt');
   prompt.value+=(prompt.value?'\n':'')+calculatorResult;
+  resizeChatPrompt();
   $('calculatorDialog').close();
   prompt.focus();
 };
@@ -2669,7 +2758,11 @@ const voiceConversation=initVoiceConversation({
     return speechText(text,options.style,options.dialect);
   }
 });
-initDevWorkspace({beforeOpen:closeSide,askLocalModel});
+initDevWorkspace({
+  beforeOpen:closeSide,askLocalModel,
+  transcribeAgentAudio:(file,options)=>voiceConversation.transcribe(file,options),
+  isAgentTranscriptionReady:()=>voiceConversation.transcriptionReady()
+});
 $('modelLabel').onclick=openSettings;
 $('saveSettings').onclick=()=>$('settings').close();
 $('settings').addEventListener('close',()=>{
@@ -2793,6 +2886,39 @@ $('deep').onclick=()=>{deep=!deep;renderToggles()};
 $('voice').onclick=voice;
 $('send').onclick=send;
 $('stop').onclick=stopGeneration;
+function resizeChatPrompt(){
+  const prompt=$('prompt');
+  const messages=$('messages');
+  const follow=messages.scrollHeight-messages.clientHeight-messages.scrollTop<=80;
+  prompt.style.height='auto';
+  prompt.style.height=prompt.scrollHeight+'px';
+  if(follow)messages.scrollTop=messages.scrollHeight;
+}
+let viewportFrame=null;
+function queueAppViewport(){
+  if(viewportFrame!==null)return;
+  viewportFrame=requestAnimationFrame(()=>{
+    viewportFrame=null;
+    const viewport=window.visualViewport;
+    if(viewport&&Math.abs(viewport.scale-1)>.01)return;
+    const root=document.documentElement;
+    const messages=$('messages');
+    const follow=messages.scrollHeight-messages.clientHeight-messages.scrollTop<=80;
+    const height=viewport?.height??window.innerHeight;
+    const top=viewport?.offsetTop??0;
+    root.style.setProperty('--visual-app-height',Math.floor(height)+'px');
+    root.style.setProperty('--visual-app-top',Math.max(0,Math.floor(top))+'px');
+    root.toggleAttribute('data-soft-keyboard',window.innerHeight-height>120);
+    resizeChatPrompt();
+    if(follow)messages.scrollTop=messages.scrollHeight;
+  });
+}
+$('prompt').addEventListener('input',resizeChatPrompt);
+window.visualViewport?.addEventListener('resize',queueAppViewport);
+window.visualViewport?.addEventListener('scroll',queueAppViewport);
+window.addEventListener('resize',queueAppViewport);
+window.addEventListener('pageshow',queueAppViewport);
+queueAppViewport();
 $('prompt').onkeydown=event=>{
   if(event.key==='Enter'&&!event.shiftKey&&!event.isComposing&&matchMedia('(pointer:fine)').matches){event.preventDefault();send()}
 };
@@ -2878,5 +3004,38 @@ $('memoryOpen').onclick=()=>{renderMemory();$('memoryDialog').showModal();closeS
 $('importBtn').onclick=()=>$('importFile').click();
 $('importFile').onchange=importChatBackup;
 $('clearAll').onclick=clearChatData;
-document.body.classList.toggle('light',state.settings.theme==='light');connectedStatus();renderToggles();render();if(localOnly())void refreshLocalStatus();else probeSavedAccess();if('serviceWorker' in navigator&&location.protocol!=='file:')navigator.serviceWorker.register('./sw.js').catch(()=>{});
+const updateDraftKey='hotteai-update-draft:'+new URL('./',import.meta.url).pathname;
+function mayReloadForUpdate(){
+  if(generating()||loading||modelInstall||voiceDownload||speechSession||recognition||backupBusy||
+      documentReads||attachments.length||pendingImage||imagePreparing){
+    toast('Schließe laufende Vorgänge ab und sende oder entferne ausgewählte Anhänge, bevor du die App aktualisierst.');
+    return false;
+  }
+  return true;
+}
+function prepareAppReload(){
+  if(!mayReloadForUpdate())return false;
+  persistSettings();
+  if(!save())return false;
+  const text=$('prompt').value;
+  try{
+    if(text)sessionStorage.setItem(updateDraftKey,JSON.stringify({chat:state.active,text}));
+    else sessionStorage.removeItem(updateDraftKey);
+  }catch{
+    if(text){toast('Der Nachrichtenentwurf konnte für das Update nicht gesichert werden.');return false}
+  }
+  return true;
+}
+function restoreUpdateDraft(){
+  try{
+    const snapshot=JSON.parse(sessionStorage.getItem(updateDraftKey));
+    if(snapshot?.chat===state.active&&typeof snapshot.text==='string')$('prompt').value=snapshot.text;
+    sessionStorage.removeItem(updateDraftKey);
+  }catch{}
+}
+document.body.classList.toggle('light',state.settings.theme==='light');connectedStatus();renderToggles();render();
+restoreUpdateDraft();resizeChatPrompt();
+if(localOnly())void refreshLocalStatus();else probeSavedAccess();
+mountAppUpdates({status:$('appUpdateStatus'),checkButton:$('checkAppUpdate'),applyButton:$('applyAppUpdate'),
+  checkServer:checkServerVersion,mayReload:mayReloadForUpdate,beforeReload:prepareAppReload});
 </script></body></html>

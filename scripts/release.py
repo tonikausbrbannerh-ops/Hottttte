@@ -3,6 +3,7 @@
 import argparse
 import json
 from pathlib import Path
+import re
 import shutil
 from tempfile import TemporaryDirectory
 from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
@@ -12,7 +13,7 @@ ROOT = Path(__file__).resolve().parents[1]
 DIST = ROOT / 'dist'
 PAGE_FILES = (
     'index.html', 'hotteai.css', 'hotteai-hero.webp', 'icon.png',
-    'manifest.webmanifest', 'sw.js', 'math.js', 'speech.js',
+    'manifest.webmanifest', 'sw.js', 'version.js', 'math.js', 'speech.js',
     'local-model.js', 'local-model-worker.js', 'dev-ui.js', 'dev-ui.css',
     'neural-speech.js', 'neural-speech-worker.js',
     'project-archive.js', 'local-project.js',
@@ -21,7 +22,8 @@ PAGE_FILES = (
     'speech-samples/thorsten.mp3', 'speech-samples/mls.mp3', 'speech-samples/README.md',
 )
 SOURCE_FILES = (
-    '.gitignore', 'README.md', 'CHANGELOG.md', 'LIMITS.md', 'TEST-REPORT.md', 'package.json', 'package-lock.json',
+    '.gitignore', 'README.md', 'INSTALLATION-IPHONE.md', 'CHANGELOG.md', 'LIMITS.md', 'TEST-REPORT.md',
+    'package.json', 'package-lock.json',
     'worker.js', 'dev-worker.js', 'checkpoint.js', 'provider.js', 'wrangler.json',
     'wrangler.dev.json', 'scripts/release.py',
     '.github/workflows/hotteai-dev-tests.yml',
@@ -52,9 +54,26 @@ def pages():
         prepared.rename(destination)
 
 
-def pack(output):
+def release_version():
     package = json.loads((ROOT / 'package.json').read_text(encoding='utf-8'))
-    name = f"HotteAI-{package['version']}"
+    lock = json.loads((ROOT / 'package-lock.json').read_text(encoding='utf-8'))
+    version = package['version']
+    if lock['version'] != version or lock['packages']['']['version'] != version:
+        raise SystemExit('package.json und package-lock.json nennen verschiedene Release-Versionen.')
+    markers = {
+        'math.js': r'''^export\s+const\s+VERSION\s*=\s*["']([^"']+)["']''',
+        'sw.js': r'''^const\s+release\s*=\s*["']([^"']+)["']''',
+        'index.html': r'<meta name="hotteai-version" content="([^"]+)">',
+    }
+    for path, pattern in markers.items():
+        source = (ROOT / path).read_text(encoding='utf-8')
+        if re.findall(pattern, source, flags=re.MULTILINE) != [version]:
+            raise SystemExit(f'{path} nennt eine andere Release-Version als package.json ({version}).')
+    return version
+
+
+def pack(output):
+    name = f'HotteAI-{release_version()}'
     archive_path = output or DIST / f'{name}.zip'
     archive_path.parent.mkdir(parents=True, exist_ok=True)
     source_patterns = ('dev/**/*.js', 'tests/*.mjs', 'tests/*.py', 'tests/requirements.txt')
@@ -62,13 +81,22 @@ def pack(output):
     for pattern in source_patterns:
         sources.update(ROOT.glob(pattern))
     pages = {DIST / 'pages' / path for path in PAGE_FILES}
-    worker_bundles = set((DIST / 'worker').glob('*/*.js'))
-    if {path.parent.name for path in worker_bundles} != {'chat', 'development'}:
+    worker_bundles = {DIST / 'worker/chat/worker.js', DIST / 'worker/development/dev-worker.js'}
+    if any(not path.is_file() for path in worker_bundles):
         raise SystemExit('Build-Module fehlen. Starte npm run build.')
     files = sorted(sources | pages | worker_bundles)
     for path in files:
         if not path.is_file() or path.is_symlink() or path.resolve() != path:
             raise SystemExit(f'Ungültige Release-Datei: {path.relative_to(ROOT)}')
+
+    page_data = {}
+    for name_in_pages in PAGE_FILES:
+        source = ROOT / name_in_pages
+        staged = DIST / 'pages' / name_in_pages
+        data = source.read_bytes()
+        if staged.read_bytes() != data:
+            raise SystemExit(f'Die Pages-Datei {name_in_pages} ist veraltet. Starte npm run build.')
+        page_data[source] = page_data[staged] = data
 
     temporary = archive_path.with_suffix(archive_path.suffix + '.tmp')
     try:
@@ -77,7 +105,7 @@ def pack(output):
                 entry = ZipInfo(f'{name}/{path.relative_to(ROOT).as_posix()}')
                 entry.compress_type = ZIP_DEFLATED
                 entry.external_attr = 0o100644 << 16
-                archive.writestr(entry, path.read_bytes(), compresslevel=9)
+                archive.writestr(entry, page_data[path] if path in page_data else path.read_bytes(), compresslevel=9)
         with ZipFile(temporary) as archive:
             if archive.testzip() is not None:
                 raise SystemExit('ZIP-Integritätsprüfung fehlgeschlagen.')
