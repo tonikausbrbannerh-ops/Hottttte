@@ -597,10 +597,10 @@ if (process.env.HOTTEAI_TEST_ISOLATED === '1') {
       await writeFile(join(candidate, pathname), content);
       await writeFile(join(trusted, 'answer.test.mjs'), `
 import assert from 'node:assert/strict';
-import {test} from 'node:test';
+import {test as fixtureCheck} from 'node:test';
 import {answer} from '../math.js';
 
-test('answer follows the release contract', () => {
+fixtureCheck('answer follows the release contract', () => {
   assert.equal(answer, 2, 'The release must provide answer 2');
 });
 `);
