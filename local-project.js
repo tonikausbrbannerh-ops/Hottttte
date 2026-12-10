@@ -5,7 +5,12 @@ const PROJECTS = 'projects';
 const ENTRIES = 'entries';
 const CONTENTS = 'contents';
 const STORES = [PROJECTS, ENTRIES, CONTENTS];
+const TASKS = 'agent-tasks';
+const SNAPSHOTS = 'agent-snapshots';
+const ALL_STORES = [...STORES, TASKS, SNAPSHOTS];
 const MAX_EDIT_BYTES = 1024 * 1024;
+const MAX_BATCH_FILES = 24;
+const MAX_BATCH_BYTES = 768 * 1024;
 const SEARCH_BYTES = 20 * 1024 * 1024;
 const BATCH_BYTES = 8 * 1024 * 1024;
 const MAX_DIFF_LENGTH = 300_000;
@@ -32,13 +37,17 @@ function storageError(error) {
 function database() {
   if (!connection) {
     connection = new Promise((resolve, reject) => {
-      const request = globalThis.indexedDB.open(DB_NAME, 1);
+      const request = globalThis.indexedDB.open(DB_NAME, 2);
       let blocked = false;
-      request.onupgradeneeded = () => {
+      request.onupgradeneeded = event => {
         const db = request.result;
-        db.createObjectStore(PROJECTS, { keyPath: 'id' });
-        db.createObjectStore(ENTRIES, { keyPath: ['projectId', 'path'] });
-        db.createObjectStore(CONTENTS, { keyPath: ['projectId', 'path', 'version'] });
+        if (event.oldVersion === 0) {
+          db.createObjectStore(PROJECTS, { keyPath: 'id' });
+          db.createObjectStore(ENTRIES, { keyPath: ['projectId', 'path'] });
+          db.createObjectStore(CONTENTS, { keyPath: ['projectId', 'path', 'version'] });
+        }
+        db.createObjectStore(TASKS, { keyPath: 'projectId' });
+        db.createObjectStore(SNAPSHOTS, { keyPath: 'projectId' });
       };
       request.onblocked = () => {
         blocked = true;
@@ -74,7 +83,10 @@ async function transact(names, mode, action) {
       tx.oncomplete = () => resolve(result);
       tx.onerror = event => { error ||= event.target?.error; };
       tx.onabort = () => reject(storageError(error || tx.error));
-      action(tx, value => { result = value; });
+      action(tx, value => { result = value; }, failure => {
+        error = failure;
+        try { tx.abort(); } catch { reject(storageError(failure)); }
+      });
     } catch (failure) {
       try { tx?.abort(); } catch { /* The transaction may have already aborted. */ }
       reject(storageError(failure));
@@ -107,8 +119,8 @@ function abortIfNeeded(signal) {
   if (signal?.aborted) throw signal.reason ?? new DOMException('Abgebrochen', 'AbortError');
 }
 
-function publicProject({ id, name, createdAt, updatedAt, fileCount, directoryCount, bytes }) {
-  return { id, name, createdAt, updatedAt, fileCount, directoryCount, bytes };
+function publicProject({ id, name, createdAt, updatedAt, fileCount, directoryCount, bytes, revision = 0 }) {
+  return { id, name, createdAt, updatedAt, fileCount, directoryCount, bytes, revision };
 }
 
 function publicEntry({ path, kind, size, status, mode }) {
@@ -191,10 +203,12 @@ function arrayBuffer(bytes) {
 }
 
 function purge(id) {
-  return transact(STORES, 'readwrite', tx => {
+  return transact(ALL_STORES, 'readwrite', tx => {
     tx.objectStore(PROJECTS).delete(id);
     tx.objectStore(ENTRIES).delete(projectRange(id));
     tx.objectStore(CONTENTS).delete(projectRange(id));
+    tx.objectStore(TASKS).delete(id);
+    tx.objectStore(SNAPSHOTS).delete(id);
   });
 }
 
@@ -273,6 +287,10 @@ export async function readLocalProject(id) {
   });
 }
 
+export async function readLocalProjectRevision(id) {
+  return (await requireProject(id)).revision ?? 0;
+}
+
 function currentVersion(entry) {
   return entry.status === 'added' || entry.status === 'modified' ? 'draft' : 'original';
 }
@@ -311,7 +329,7 @@ function sameBytes(left, right) {
 
 function writeEntry(project, entries, entry, parents, bytes) {
   const projectId = project.id;
-  return transact(STORES, 'readwrite', tx => {
+  return changeProject(STORES, project, tx => {
     const store = tx.objectStore(ENTRIES);
     const contents = tx.objectStore(CONTENTS);
     if (entries.has(entry.path)) store.put({ ...entry, projectId });
@@ -319,8 +337,34 @@ function writeEntry(project, entries, entry, parents, bytes) {
     for (const parent of parents) store.put({ ...parent, projectId });
     if (bytes) contents.put({ projectId, path: entry.path, version: 'draft', bytes: arrayBuffer(bytes) });
     else contents.delete([projectId, entry.path, 'draft']);
-    tx.objectStore(PROJECTS).put({ ...project, ...totals(entries), updatedAt: Date.now() });
+    updateRevision(tx, project, totals(entries));
   });
+}
+
+function updateRevision(tx, project, stats) {
+  const revision = (project.revision ?? 0) + 1;
+  tx.objectStore(PROJECTS).put({ ...project, ...stats, updatedAt: Date.now(), revision });
+  return revision;
+}
+
+function changeProject(stores, project, action) {
+  return transact(stores, 'readwrite', (tx, set, fail) => {
+    const request = tx.objectStore(PROJECTS).get(project.id);
+    request.onsuccess = () => {
+      try {
+        const current = request.result;
+        if (current?.state !== 'ready') throw new LocalProjectError('Lokales Projekt nicht gefunden.', 404);
+        if ((current.revision ?? 0) !== (project.revision ?? 0)) throw changedProject();
+        action(tx, set, fail);
+      } catch (error) {
+        fail(error);
+      }
+    };
+  });
+}
+
+function changedProject() {
+  return new LocalProjectError('Das Projekt wurde seit dem Ausgangsstand geändert. Starte den Auftrag mit dem aktuellen Stand.', 409);
 }
 
 export async function editLocalProject(id, { path, content }) {
@@ -458,5 +502,192 @@ export async function exportLocalProject(id, { signal, onProgress } = {}) {
     return createProjectArchive(entries.map(entry => ({
       ...publicEntry(entry), read: async () => entry.kind === 'directory' ? new Uint8Array() : readBytes(id, entry)
     })), { signal, onProgress });
+  });
+}
+
+export async function readLocalAgentCheckpoint(id) {
+  return (await get(TASKS, id)) ?? null;
+}
+
+function checkTask(tx, id, expected, finish, fail) {
+  const request = tx.objectStore(TASKS).get(id);
+  request.onsuccess = () => {
+    try {
+      const current = request.result;
+      if (expected ? current?.id !== expected.id || current.sequence !== expected.sequence : current !== undefined) {
+        throw new LocalProjectError('Der Entwicklungsauftrag wurde bereits in einem anderen Tab geändert.', 409);
+      }
+      finish();
+    } catch (error) {
+      fail(error);
+    }
+  };
+}
+
+export async function writeLocalAgentCheckpoint(id, next, expected = null) {
+  return transact([PROJECTS, TASKS], 'readwrite', (tx, set, fail) => {
+    const request = tx.objectStore(PROJECTS).get(id);
+    request.onsuccess = () => {
+      if (request.result?.state !== 'ready') {
+        fail(new LocalProjectError('Lokales Projekt nicht gefunden.', 404));
+        return;
+      }
+      checkTask(tx, id, expected, () => {
+        tx.objectStore(TASKS).put(next);
+        set(next);
+      }, fail);
+    };
+  });
+}
+
+function projectChanges(changes) {
+  if (!Array.isArray(changes) || changes.length === 0 || changes.length > MAX_BATCH_FILES) {
+    throw new LocalProjectError('Ungültige Anzahl von Projektänderungen.');
+  }
+  const paths = new Set();
+  let bytes = 0;
+  const replacements = changes.map(change => {
+    const path = projectPath(change?.path);
+    if (paths.has(path)) throw new LocalProjectError('Datei kommt mehrfach im Entwurf vor: ' + path, 409);
+    paths.add(path);
+    if (change.content === null) return { path, content: null, bytes: null };
+    if (typeof change.content !== 'string' || change.content.includes('\0')) throw new LocalProjectError('Erwartet wird Textinhalt.');
+    const data = encoder.encode(change.content);
+    if (data.length > MAX_EDIT_BYTES) throw new LocalProjectError('Dateiänderung überschreitet 1 MiB: ' + path, 413);
+    bytes += data.length;
+    return { path, content: change.content, bytes: data };
+  });
+  if (bytes > MAX_BATCH_BYTES) throw new LocalProjectError('Der Entwurf überschreitet 768 KiB.', 413);
+  return replacements;
+}
+
+async function draftFor(id, changes, expectedRevision) {
+  const project = await requireProject(id);
+  if (expectedRevision !== undefined && (project.revision ?? 0) !== expectedRevision) throw changedProject();
+  const before = new Map((await get(ENTRIES, projectRange(id), true)).map(entry => [entry.path, entry]));
+  const after = new Map(before);
+  const updates = new Map();
+  const backups = new Map();
+  for (const { path, content, bytes } of projectChanges(changes)) {
+    const original = before.get(path);
+    if (after.get(path)?.kind === 'directory') throw new LocalProjectError('Der Änderungspfad ist ein Ordner: ' + path, 409);
+    const exists = original && original.status !== 'deleted';
+    if (!exists && bytes === null) throw new LocalProjectError('Zu löschende Datei fehlt: ' + path, 404);
+    const currentBytes = exists ? await readSmallBytes(id, original) : null;
+    if (exists && readText(currentBytes) === null) throw new LocalProjectError('Der Entwicklungsentwurf kann keine Binärdatei bearbeiten: ' + path, 415);
+    if (bytes && currentBytes && sameBytes(bytes, currentBytes)) continue;
+    const fromImport = original?.originalSize !== undefined;
+    const originalBytes = bytes && fromImport
+      ? original.status === undefined ? currentBytes : await readSmallBytes(id, original, 'original', original.originalSize)
+      : null;
+    if (bytes && fromImport && readText(originalBytes) === null) {
+      throw new LocalProjectError('Der Entwicklungsentwurf kann keine Binärdatei bearbeiten: ' + path, 415);
+    }
+    let assigned = null;
+    if (bytes !== null || fromImport) {
+      const status = bytes === null ? 'deleted' : !fromImport ? 'added' : sameBytes(bytes, originalBytes) ? undefined : 'modified';
+      assigned = { ...original, projectId: id, path, kind: 'file', status,
+        size: bytes?.length ?? original.originalSize, mode: original?.mode ?? 0o100644 };
+    }
+    if (bytes) {
+      for (const parent of ensureAncestors(after, path, 'added')) {
+        updates.set(parent.path, { entry: { ...parent, projectId: id } });
+        backups.set(parent.path, { path: parent.path });
+      }
+    }
+    if (assigned) after.set(path, assigned);
+    else after.delete(path);
+    const draft = assigned && (assigned.status === 'added' || assigned.status === 'modified') ? arrayBuffer(bytes) : null;
+    const oldDraft = exists && currentVersion(original) === 'draft' ? arrayBuffer(currentBytes) : null;
+    updates.set(path, { entry: assigned, draft, bytes, existed: Boolean(exists),
+      before: currentBytes === null ? '' : readText(currentBytes), content });
+    backups.set(path, { path, entry: original, draft: oldDraft });
+  }
+  return { project, after, updates, backups: [...backups.values()], stats: totals(after) };
+}
+
+function readSmallBytes(id, entry, version = currentVersion(entry), size = entry.size) {
+  if (size > MAX_EDIT_BYTES) throw new LocalProjectError('Der Entwicklungsentwurf unterstützt Dateien bis 1 MiB: ' + entry.path, 413);
+  return readBytes(id, entry, version);
+}
+
+function writeDraftRow(tx, id, path, { entry, draft }) {
+  const rows = tx.objectStore(ENTRIES);
+  const contents = tx.objectStore(CONTENTS);
+  if (entry) rows.put(entry);
+  else rows.delete([id, path]);
+  if (draft) contents.put({ projectId: id, path, version: 'draft', bytes: draft });
+  else contents.delete([id, path, 'draft']);
+}
+
+export async function applyLocalProjectBatch(id, task, next) {
+  return locked(id, async () => {
+    const { project, updates, backups, stats } = await draftFor(id, task.changes, task.baseRevision);
+    if (updates.size === 0) throw new LocalProjectError('Der Entwurf enthält keine wirksamen Änderungen.', 409);
+    return changeProject(ALL_STORES, project, (tx, set, fail) => {
+      checkTask(tx, id, task, () => {
+        for (const [path, row] of updates) writeDraftRow(tx, id, path, row);
+        const appliedRevision = updateRevision(tx, project, stats);
+        const result = { ...next, appliedRevision };
+        tx.objectStore(TASKS).put(result);
+        tx.objectStore(SNAPSHOTS).put({ projectId: id, taskId: task.id, appliedRevision, backups,
+          stats: { fileCount: project.fileCount, directoryCount: project.directoryCount, bytes: project.bytes } });
+        set(result);
+      }, fail);
+    });
+  });
+}
+
+export async function rollbackLocalProjectBatch(id, task, next) {
+  return locked(id, async () => {
+    const project = await requireProject(id);
+    const snapshot = await get(SNAPSHOTS, id);
+    if (snapshot?.taskId !== task.id) throw new LocalProjectError('Zum Auftrag ist kein Sicherungspunkt vorhanden.', 404);
+    if ((project.revision ?? 0) !== snapshot.appliedRevision) {
+      throw new LocalProjectError('Seit der Übernahme wurde das Projekt weiter bearbeitet. Der Sicherungspunkt kann diese Änderungen nicht automatisch überschreiben.', 409);
+    }
+    return changeProject(ALL_STORES, project, (tx, set, fail) => {
+      checkTask(tx, id, task, () => {
+        for (const row of snapshot.backups) writeDraftRow(tx, id, row.path, row);
+        const rolledBackRevision = updateRevision(tx, project, snapshot.stats);
+        const result = { ...next, rolledBackRevision };
+        tx.objectStore(TASKS).put(result);
+        tx.objectStore(SNAPSHOTS).delete(id);
+        set(result);
+      }, fail);
+    });
+  });
+}
+
+export async function diffLocalProjectDraft(id, changes, { expectedRevision } = {}) {
+  if (!changes.length) return '';
+  return locked(id, async () => {
+    const { updates } = await draftFor(id, changes, expectedRevision);
+    let diff = '';
+    for (const [path, row] of updates) {
+      if (!Object.hasOwn(row, 'content')) continue;
+      const status = row.content === null ? 'deleted' : row.existed ? 'modified' : 'added';
+      const patch = compactDiff({ path, status }, row.before, row.content ?? '');
+      if (diff.length + patch.length > MAX_DIFF_LENGTH) return diff + 'Weitere Änderungen stehen im Entwurf.\n';
+      diff += patch;
+    }
+    return diff;
+  });
+}
+
+export async function exportLocalProjectCandidate(id, changes, { signal, onProgress, expectedRevision, include } = {}) {
+  return locked(id, async () => {
+    abortIfNeeded(signal);
+    const { after, updates } = await draftFor(id, changes, expectedRevision);
+    const entries = [];
+    for (const entry of ordered([...after.values()])) {
+      abortIfNeeded(signal);
+      if (entry.status === 'deleted' || (include && !include(publicEntry(entry)))) continue;
+      entries.push({ ...publicEntry(entry), read: async () => {
+        if (entry.kind === 'directory') return new Uint8Array();
+        return updates.get(entry.path)?.bytes ?? await readBytes(id, entry);
+      } });
+    }
+    return createProjectArchive(entries, { signal, onProgress });
   });
 }

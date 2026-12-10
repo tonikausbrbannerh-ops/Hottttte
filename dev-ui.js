@@ -1,4 +1,5 @@
 import {openProjectArchive, projectFolderInput} from './project-archive.js';
+import {initLocalAgentPanel} from './local-agent-panel.js';
 import {
   diffLocalProject, editLocalProject, exportLocalProject, importLocalProject,
   listLocalProjects, readLocalProject, readLocalProjectFile, removeLocalProject, searchLocalProject
@@ -152,7 +153,7 @@ function renderDiff(node, patch) {
   node.replaceChildren(content);
 }
 
-export function initDevWorkspace({beforeOpen}) {
+export function initDevWorkspace({beforeOpen,askLocalModel}) {
   const elem = id => document.getElementById('dev' + id);
   const dialog = elem('Dialog');
   const code = elem('Code');
@@ -183,6 +184,12 @@ export function initDevWorkspace({beforeOpen}) {
   let highlightFrame;
   const localMode = () => mode === 'local';
   const selectedPreference = () => localMode() ? 'local-project' : 'selected:' + origin;
+  const localAgent=initLocalAgentPanel({
+    ask:askLocalModel,
+    beforeChange:()=>localMode()&&!locked&&discardChanges(),
+    afterChange:async()=>{showFile(null);await loadJob()},
+    saveReport:text=>download(new Blob([text],{type:'text/markdown;charset=utf-8'}),'HotteAI-Entwicklungsbericht.md')
+  });
 
   function notice(message = '', error = false) {
     const node = elem('Notice');
@@ -199,6 +206,7 @@ export function initDevWorkspace({beforeOpen}) {
     elem('Refresh').disabled = value;
     elem('Disconnect').disabled = value;
     elem('RepositoryVerify').disabled = value;
+    elem('Diagnostics').disabled = value;
     elem('Files').inert = value;
     elem('Panels').inert = value;
     for (const id of ['ModeLocal', 'ModeGitHub', 'Projects', 'Jobs', 'ProjectZipOpen']) elem(id).disabled = value;
@@ -227,7 +235,7 @@ export function initDevWorkspace({beforeOpen}) {
       throw Error(typeof result.error === 'string' ? result.error : result.message || 'Anfrage fehlgeschlagen (HTTP ' + response.status + ').');
     } catch (error) {
       if (error.name === 'AbortError') throw Error('Der Entwicklungs-Worker hat nicht rechtzeitig geantwortet.');
-      if (error instanceof TypeError) throw Error('Der Entwicklungs-Worker ist nicht erreichbar.');
+      if (error instanceof TypeError) throw Error('Der Entwicklungs-Worker ist nicht erreichbar. Prüfe Adresse und DEV_FRONTEND_ORIGIN in Cloudflare.');
       throw error;
     } finally { clearTimeout(timeout); }
   }
@@ -404,6 +412,7 @@ export function initDevWorkspace({beforeOpen}) {
 
   function renderLocalProject(data) {
     job = data ? {...data, files: data.entries} : null;
+    void localAgent.setProject(data?.id);
     elem('Job').hidden = !data;
     elem('Empty').hidden = Boolean(data);
     elem('Files').hidden = !data;
@@ -594,6 +603,7 @@ export function initDevWorkspace({beforeOpen}) {
 
   function renderMode() {
     const local = localMode();
+    if(!local)void localAgent.setProject(null);
     elem('ModeLocal').setAttribute('aria-pressed', String(local));
     elem('ModeGitHub').setAttribute('aria-pressed', String(!local));
     elem('Connect').hidden = local || Boolean(token);
@@ -744,6 +754,19 @@ export function initDevWorkspace({beforeOpen}) {
     const {repository: metadata} = await request('/repository');
     renderRepository(metadata);
     if (metadata?.sha) notice('GitHub-Lesezugriff bestätigt · Basis-Commit ' + metadata.sha.slice(0, 12));
+  });
+  elem('Diagnostics').onclick=()=>void run(async()=>{
+    const data=await request('/diagnostics');
+    const github=data.github||{};
+    const summary=[
+      data.worker?.persistence==='ready'?'Auftragsspeicher erreichbar':'Auftragsspeicher ungeprüft',
+      github.read==='readable'?'GitHub-Lesezugriff bestätigt':github.error||'GitHub-Lesezugriff ungeprüft',
+      github.workflow==='active'?'Testworkflow aktiv':'Status des Testworkflows: '+(github.workflow==='inactive'?'inaktiv':'ungeprüft'),
+      github.requiredTestStatus==='required'?'Pflichtcheck eingerichtet':
+        github.requiredTestStatus==='missing'?'Pflichtcheck hotteai/isolated-tests fehlt':'Pflichtcheck ungeprüft',
+      github.freeActions===true?'Kostenfreie Actions freigegeben':'Freigabe für kostenfreie Actions ausstehend'
+    ];
+    notice(summary.join(' · '),github.read!=='readable'||github.requiredTestStatus!=='required');
   });
   elem('Create').onsubmit = event => {
     event.preventDefault();

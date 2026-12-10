@@ -149,6 +149,17 @@ body.light #devDialog {
 .dev-diff-remove { background: var(--diff-remove); }
 .dev-diff-hunk { color: var(--accent); }
 #devTestLog, #devLogs { white-space: pre-wrap; overflow-wrap: anywhere; }
+#devAgentPanel { margin-block: .75rem; }
+#devAgentPanel .dev-log {
+  max-block-size: 15rem;
+  overflow: auto;
+  padding: .5rem;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: .5rem;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
 #devTests h4 { margin: .5rem 0 .2rem; }
 #devTestStatus { margin: .3rem 0; }
 

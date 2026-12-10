@@ -68,6 +68,38 @@ function http(status, headers = {}) {
   return Response.json({error:{message:'do not expose provider details or fake-upstream-secret'}}, {status, headers});
 }
 
+test('local coding checks app auth, source consent and free provider eligibility before sending excerpts', async t => {
+  const calls=mockProviders(t,()=>completion('{"steps":["Projekt prüfen"]}'));
+  const body={stage:'planning',system:'Plane die Aufgabe.',input:{paths:['app.js']},maxTokens:900};
+  assert.equal((await request(config(t),'/code',body,{headers:{Authorization:'Bearer invalid'}})).status,401);
+  assert.equal((await request(config(t),'/code',body)).status,403);
+  assert.equal((await request(config(t,{GROQ_FREE_ONLY:'false',ENABLE_PAID_USAGE:'true'}),'/code',
+    {...body,consent:true,allowPaidUsage:true})).status,503);
+  assert.equal(calls.length,0);
+  const response=await request(config(t),'/code',{...body,consent:true});
+  assert.equal(response.status,200);
+  assert.deepEqual(await response.json(),{result:{steps:['Projekt prüfen']}});
+  assert.equal(calls.length,1);
+  assert.equal(calls[0].host,groq);
+  assert.equal(calls[0].payload.response_format.type,'json_object');
+  assert.match(calls[0].payload.messages[1].content,/app\.js/);
+  assert.doesNotMatch(JSON.stringify(calls[0].payload),new RegExp(appToken));
+});
+
+test('local coding uses the free alternate provider only after client and Worker release', async t => {
+  const calls=mockProviders(t,call=>call.host===groq?
+    Response.json({error:{code:'insufficient_quota'}},{status:429}):
+    completion('{"steps":["Alternative geprüft"]}'));
+  const env=config(t,fallbackEnv);
+  const body={stage:'planning',system:'Plane die Aufgabe.',input:{paths:['app.js']},maxTokens:900,consent:true};
+  assert.equal((await request(env,'/code',body)).status,429);
+  assert.deepEqual(calls.map(call=>call.host),[groq]);
+  const fallback=await request(env,'/code',{...body,allowProviderFallback:true});
+  assert.equal(fallback.status,200);
+  assert.deepEqual(await fallback.json(),{result:{steps:['Alternative geprüft']}});
+  assert.equal(calls.at(-1).host,cerebras);
+});
+
 function disconnectedBody() {
   return new Response(new ReadableStream({
     start(controller) {

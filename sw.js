@@ -1,13 +1,15 @@
 const scope = self.registration.scope;
 const cachePrefix = `hotteai-shell:${scope}:`;
-const cacheName = `${cachePrefix}4.2.0`;
+const cacheName = `${cachePrefix}4.3.0-heygen`;
 const speechSamples = ['./speech-samples/thorsten.mp3', './speech-samples/mls.mp3']
   .map(path => new URL(path, scope).href);
 const shell = [
   './', './index.html', './manifest.webmanifest', './icon.png',
   './math.js', './local-model.js', './local-model-worker.js',
   './hotteai.css', './hotteai-hero.webp', './speech.js', './dev-ui.js', './dev-ui.css',
-  './neural-speech.js', './neural-speech-worker.js', './project-archive.js', './local-project.js'
+  './neural-speech.js', './neural-speech-worker.js', './project-archive.js', './local-project.js',
+  './local-agent.js', './local-agent-panel.js', './attachments.js', './document-readers.js',
+  './voice-conversation.js', './voice-conversation.css', './voice-capture-worklet.js'
 ].map(path => new URL(path, scope).href).concat(speechSamples);
 
 // Safari probes audio with byte ranges even when the file comes from the offline cache.

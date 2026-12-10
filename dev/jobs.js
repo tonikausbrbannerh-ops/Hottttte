@@ -172,6 +172,13 @@ export class DevelopmentJobs {
         if(request.method!=='GET')throw new JobError(405,'Methode nicht erlaubt.');
         return json({repository:await this.git.verifyRepository()});
       }
+      if(url.pathname==='/api/dev/diagnostics'){
+        if(request.method!=='GET')throw new JobError(405,'Methode nicht erlaubt.');
+        await this.storage.getAlarm();
+        const diagnostics=await this.git.diagnostics();
+        if(diagnostics.github.error)diagnostics.github.error=this.withoutSecrets(diagnostics.github.error);
+        return json({worker:{access:'verified',persistence:'ready'},...diagnostics});
+      }
       const match=url.pathname.match(/^\/api\/dev\/jobs\/([\da-f-]{36})(?:\/(stop|resume|edit|rollback|approve|file|search|diff|zip))?$/);
       if(!match)throw new JobError(404,'Unbekannter Endpunkt.');
       const [,id,action]=match;
