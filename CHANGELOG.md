@@ -1,5 +1,13 @@
 # Änderungen in HotteAI
 
+## 4.3.2
+
+- **HeyGen – Hotte** ist über **Antwortstimme** auswählbar und verwendet den vorhandenen eigenen HeyGen-Klon über den Chat-Worker. HotteAI verwendet den eingerichteten Chat-Zugang und prüft die Stimme automatisch. Die App zeigt den Tarif und weist darauf hin, wenn HeyGen keinen numerischen Reststand übermittelt.
+- Die Freigaben für Groq-Mikrofontranskription und HeyGen-Sprachsynthese gelten getrennt. Für HeyGen ist Turbo Free voreingestellt. Kostenpflichtige Sprachsynthese braucht eine ausdrückliche Freigabe am Worker und in der Sitzung.
+- **Stimme testen** prüft die gewählte Sprachsynthese ohne Mikrofon. Chatterbox und die bisherigen Sprachprofile sind über **Privater Sprachdienst** erreichbar.
+- **Eigene Stimme** speichert einen privaten Aufnahmeentwurf im Browser. Aufnehmen, Datei auswählen, Anhören und lokales Löschen sind auch offline verfügbar. Die Übertragung an den privaten Sprachdienst braucht eine separate Bestätigung.
+- Die bestehenden Cloudflare-Builds starten nach dem manuellen Merge in `main`. Beide Worker behalten ihre Adressen, Secrets und Dashboard-Variablen. Der Entwicklungs-Worker verwendet weiterhin die `DEV_JOBS`-Bindung.
+
 ## 4.3.1
 
 Ausgangspunkt ist der gesicherte Stand 4.3.0 mit der HeyGen-Erweiterung (`ce9fa39`).

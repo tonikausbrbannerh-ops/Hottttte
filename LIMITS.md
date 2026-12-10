@@ -1,14 +1,18 @@
-# Voraussetzungen und Grenzen von HotteAI 4.3.1
+# Voraussetzungen und Grenzen von HotteAI 4.3.2
 
 ## Sprachgespräch
 
 - Der Browser braucht für den Mikrofonzugriff einen sicheren Ursprung und deine Erlaubnis. Der Sprachdienst muss vom verwendeten Gerät erreichbar sein. Auf einem iPhone nutze HTTPS für den Sprachdienst. HTTP steht für lokale Loopback-Adressen zur Verfügung.
 - Die Unterbrechung während der Wiedergabe hängt von Mikrofon, Audiogerät und Echounterdrückung des Browsers ab. Die Taste **Antwort unterbrechen** bleibt verfügbar.
 - Referenzaufnahmen gehören in den privaten Speicher des selbst gehosteten Dienstes. Verwende eine ausdrücklich erlaubte Aufnahme. Modellqualität, natürliche Prosodie und Stimmähnlichkeit hängen von der Aufnahme, dem Modell und der Hardware ab.
+- Ein Stimmaufnahme-Entwurf bis 20 MiB wird lokal im Browser gespeichert. Aufnahme, Dateiauswahl, Anhören und Löschen stehen offline zur Verfügung, sobald die App installiert ist. Die spätere Übernahme eines Entwurfs als Chatterbox-Profil erfordert den verbundenen privaten Dienst und eine eigene Übermittlungsfreigabe.
 - Der verbundene Dienst verarbeitet Mikrofonabschnitte für die Transkription und die Chatantwort für die Sprachausgabe. Die Transkription geht als Nachricht in den gewählten Chatmodus ein.
-- Die Stimmreferenz ist auf 6 bis 30 Sekunden und 20 MiB begrenzt. Ein Transkriptionsaufruf akzeptiert bis zu 90 Sekunden und 6 MiB Audio. Ein Aufruf zur Sprachsynthese verarbeitet bis zu 600 Zeichen. Das Modell für die eigene Stimme belegt rund 3,21 GB auf dem Dienstrechner. [Sprachdienst und Einstellungen](voice-service/README.md)
+- Im privaten Sprachdienst ist die Stimmreferenz auf 6 bis 30 Sekunden und 20 MiB begrenzt. Ein Transkriptionsaufruf akzeptiert bis zu 90 Sekunden und 6 MiB Audio. Ein Aufruf zur lokalen Sprachsynthese verarbeitet bis zu 600 Zeichen. Das Chatterbox-Modell belegt rund 3,21 GB auf dem Dienstrechner. [Sprachdienst und Einstellungen](voice-service/README.md)
 - Auf dem Testsystem mit zwei virtuellen CPUs dauerte der erste Modellaufruf für eine 3,64 Sekunden lange Hörprobe rund 132 Sekunden. Der Dienst verarbeitet jede Antwort abschnittsweise und spielt einen Abschnitt nach dessen Synthese ab. Reaktionszeit und Klang hängen von Modell, Referenz und Hardware ab. [Prüfbericht](TEST-REPORT.md)
-- HeyGen benötigt Internetzugang, einen aktiven privaten Klon und ein verfügbares API-Kontingent. Reguläre API-Workspaces erhalten laut öffentlicher Dokumentation insgesamt drei Turbo-Free-Generierungen. Aktuelle Preise und Modellverfügbarkeit hängen vom HeyGen-Konto ab. Die veröffentlichte API beschreibt keinen Export des Klonmodells für lokale Synthese. [HeyGen-Kontingente](https://developers.heygen.com/docs/voices/heygen-voice-speech#turbo-free)
+- **HeyGen – Hotte** benötigt Internetzugang, einen aktiven privaten Klon und ein verfügbares API-Kontingent. Die direkte Worker-Route akzeptiert bis zu 10.000 Unicode-Zeichen. Für reguläre direkte API-Workspaces nennt HeyGen insgesamt drei Turbo-Free-Generierungen. Auch **Stimme testen** zählt als Sprachgenerierung. Die automatische Bereitschaftsprüfung zeigt für die konfigurierte Stimme **Restkontingent unbekannt**, weil HeyGen für Turbo Free keinen numerischen Reststand übermittelt. Den Hinweis auf aufgebrauchtes Guthaben erhält HotteAI bei einem Syntheseaufruf. [HeyGen-Kontingente](https://developers.heygen.com/docs/voices/heygen-voice-speech#turbo-free) · [HeyGen-Kontingentfehler](https://developers.heygen.com/docs/usage-limits#when-you-exceed-a-limit)
+- Die Verfügbarkeit weiterer Sprachmodelle und ihre Preise hängen vom HeyGen-Konto ab. Für lokale Synthese steht Chatterbox mit einer eigenen Stimmprobe bereit. HeyGen dokumentiert für vorhandene Klone keine Export-Schnittstelle für lokale Synthese. [HeyGen-Sprachausgabe](https://developers.heygen.com/docs/voices/heygen-voice-speech)
+- Die direkte Groq-Transkription akzeptiert PCM-WAV mit bis zu 6 MiB und 90 Sekunden in HotteAI. Groq nennt für `whisper-large-v3-turbo` im Free Plan 20 Anfragen pro Minute, 2.000 pro Tag, 7.200 Audiosekunden pro Stunde und 28.800 pro Tag je Organisation. Der tatsächlich zuständige Limits-Bereich des Kontos kann abweichen. [Groq-Limits](https://console.groq.com/docs/rate-limits)
+- Für direkte Sprachabfragen werden Groq und HeyGen getrennt freigegeben. Bei einer vorübergehenden Drosselung zeigt HotteAI einen Wartehinweis. Ein Anbieter- oder Tarifwechsel setzt eine ausdrückliche Auswahl voraus.
 
 ## Dateien und Dokumenttext
 
@@ -27,6 +31,6 @@
 
 ## Cloud-Zugänge
 
-- Für GitHub gelten der vom Entwicklungs-Worker konfigurierte Zielpfad und Basisbranch. Die Zugangsdaten liegen als Worker-Secrets. Für die Absicherung des Produktionsbranches muss auf GitHub der erforderliche Statuscheck `hotteai/isolated-tests` eingerichtet sein.
+- Für GitHub gelten der vom Entwicklungs-Worker konfigurierte Zielpfad und Basisbranch. Die Zugangsdaten liegen als Worker-Secrets. Für automatisierte Entwicklungsaufträge gehört der erforderliche Statuscheck `hotteai/isolated-tests` zum Schutz des Produktionsbranches. Du gibst das Produktivrelease durch den manuellen Merge frei.
 - Der Browserzugriff verlangt eine zur App passende Cloudflare-Origin. Anbieter-Kontingente hängen vom jeweils freigeschalteten Konto ab.
 - Die App prüft die Chat- und Programmierfähigkeiten des verbundenen Workers getrennt. Für ältere Worker ohne Fähigkeitsangaben gelten die Mindestversionen 3.2.0 für den geschützten Cloud-Chat und 4.3.0 für die lokale Programmierung über `/code`.

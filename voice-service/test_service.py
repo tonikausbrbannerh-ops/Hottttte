@@ -169,6 +169,30 @@ class SpeechProtocol(unittest.TestCase):
             self.assertEqual(list(self.root.iterdir()), [source])
 
     @unittest.skipUnless(shutil.which('ffmpeg'), 'FFmpeg erforderlich')
+    def test_profile_upload_replaces_only_after_decoding_supported_formats(self):
+        formats = [('wav', 'audio/wav'), ('m4a', 'application/x-m4a'), ('mp3', 'audio/mpeg'),
+                   ('aac', 'audio/aac'), ('webm', 'video/webm')]
+        reference = self.root / 'profile.wav'
+        with companion(self.root, self.engine) as port:
+            for index, (extension, mime) in enumerate(formats):
+                with self.subTest(format=extension):
+                    source = self.root / ('sample.' + extension)
+                    subprocess.run(['ffmpeg', '-hide_banner', '-loglevel', 'error', '-i', 'pipe:0', str(source)],
+                                   input=input_wav(7, amplitude=1600 + 500 * index), timeout=12, check=True)
+                    before = reference.read_bytes() if reference.exists() else None
+                    consent = {'X-Voice-Consent': 'own-voice', 'Content-Type': mime}
+                    status, _, info = request(port, 'PUT', '/profile', body=source.read_bytes(), headers=consent)
+                    self.assertEqual((status, info), (200, {'ok': True, 'profile': True}))
+                    self.assertNotEqual(reference.read_bytes(), before)
+                    with wave.open(str(reference)) as audio:
+                        self.assertEqual((audio.getframerate(), audio.getnchannels(), audio.getsampwidth()), (24000, 1, 2))
+            saved = reference.read_bytes()
+            self.assertEqual(request(port, 'PUT', '/profile', body=b'not-audio', headers=consent)[0], 422)
+            self.assertEqual(reference.read_bytes(), saved)
+            self.assertEqual(request(port, 'DELETE', '/profile')[2], {'ok': True, 'profile': False})
+            self.assertFalse(reference.exists())
+
+    @unittest.skipUnless(shutil.which('ffmpeg'), 'FFmpeg erforderlich')
     def test_real_model_reports_missing_weights_and_uses_no_mock_result(self):
         with companion(self.root, ModelProcess(self.root / 'models')) as port:
             status, _, body = request(port, 'POST', '/transcribe', body=input_wav(1), headers={'Content-Type': 'audio/wav'})

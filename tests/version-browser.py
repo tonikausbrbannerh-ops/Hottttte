@@ -16,6 +16,7 @@ from playwright.sync_api import expect, sync_playwright
 
 ROOT = Path(__file__).resolve().parents[1]
 VERSION = re.search(r"VERSION='([^']+)'", (ROOT / 'math.js').read_text()).group(1)
+BUILD = re.search(r"^const shellRevision = '([^']+)';$", (ROOT / 'sw.js').read_text(), re.MULTILINE).group(1)
 major, minor, patch = (int(value) for value in VERSION.split('.'))
 NEXT = f'{major}.{minor}.{patch + 1}'
 LEGACY_PAGE = '<h1>HotteAI Alt</h1><script>navigator.serviceWorker.register("./sw.js")</script>'
@@ -48,7 +49,7 @@ class ReleaseServer(http.server.SimpleHTTPRequestHandler):
                 source = {'index.html': LEGACY_PAGE, 'sw.js': LEGACY_WORKER}[file].encode()
             else:
                 version = VERSION if file == 'index.html' and self.server.partial else release
-                source = (ROOT / file).read_text(encoding='utf-8').replace(VERSION, version).encode()
+                source = (ROOT / file).read_text(encoding='utf-8').replace(VERSION, version).replace(BUILD, self.server.build).encode()
             self.send_response(200)
             self.send_header('Content-Type', 'text/html' if file.endswith('.html') else 'text/javascript')
             self.send_header('Cache-Control', 'no-store')
@@ -64,6 +65,7 @@ class VersionBrowser(unittest.TestCase):
     def start_release_server(self, *, legacy=False):
         server = http.server.ThreadingHTTPServer(('127.0.0.1', 0), functools.partial(ReleaseServer, directory=ROOT))
         server.release = VERSION
+        server.build = BUILD
         server.partial = False
         server.legacy = legacy
         self.addCleanup(server.server_close)
@@ -101,7 +103,7 @@ class VersionBrowser(unittest.TestCase):
                 expect(page.locator('#appUpdateStatus')).to_contain_text('nicht vollständig geladen', timeout=20000)
                 expect(page.locator('#applyAppUpdate')).to_be_hidden()
                 expect(page.locator('#headerFrontendVersion')).to_have_text(f'Frontend {VERSION}')
-                self.assertFalse(page.evaluate("async next => (await caches.keys()).some(name => name.endsWith('release:' + next))", NEXT))
+                self.assertFalse(page.evaluate("async next => (await caches.keys()).some(name => name.includes(':release:' + next + ':'))", NEXT))
 
                 server.partial = False
                 page.locator('#checkAppUpdate').click()
@@ -113,13 +115,39 @@ class VersionBrowser(unittest.TestCase):
                 expect(page.locator('#prompt')).to_have_value('Entwurf bleibt nach dem Update erhalten')
                 shells = page.evaluate("async () => (await caches.keys()).filter(name => name.includes(':release:'))")
                 self.assertEqual(len(shells), 1)
-                self.assertTrue(shells[0].endswith('release:' + NEXT))
+                self.assertTrue(shells[0].endswith(f'release:{NEXT}:{BUILD}'))
 
                 context.set_offline(True)
                 page.reload()
                 expect(page.locator('#headerFrontendVersion')).to_have_text(f'Frontend {NEXT}')
                 expect(page.locator('#messages')).to_contain_text('Beständiger Chat')
                 self.assertEqual(errors, [])
+            finally:
+                browser.close()
+
+    def test_new_build_keeps_release_number_and_preserves_chat(self):
+        server, url = self.start_release_server()
+        server.build = 'prerelease'
+        with sync_playwright() as playwright:
+            chromium = os.getenv('HOTTEAI_TEST_CHROMIUM') or shutil.which('chromium')
+            browser = playwright.chromium.launch(executable_path=chromium, headless=True)
+            try:
+                page = browser.new_page()
+                page.goto(url)
+                page.wait_for_function('Boolean(navigator.serviceWorker.controller)')
+                expect(page.locator('meta[name=hotteai-build]')).to_have_attribute('content', 'prerelease')
+                page.locator('#prompt').fill('Entwurf aus der Vorschau')
+                page.locator('#modelLabel').click()
+                server.build = BUILD
+                page.locator('#checkAppUpdate').click()
+                expect(page.locator('#applyAppUpdate')).to_be_visible(timeout=20000)
+                page.locator('#applyAppUpdate').click()
+                expect(page.locator('meta[name=hotteai-build]')).to_have_attribute('content', BUILD, timeout=20000)
+                expect(page.locator('#headerFrontendVersion')).to_have_text(f'Frontend {VERSION}')
+                expect(page.locator('#prompt')).to_have_value('Entwurf aus der Vorschau')
+                shells = page.evaluate("async () => (await caches.keys()).filter(name => name.includes(':release:'))")
+                self.assertEqual(len(shells), 1)
+                self.assertTrue(shells[0].endswith(f'release:{VERSION}:{BUILD}'))
             finally:
                 browser.close()
 

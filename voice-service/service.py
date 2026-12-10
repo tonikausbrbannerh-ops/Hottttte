@@ -282,8 +282,10 @@ class VoiceHandler(BaseHTTPRequestHandler):
 
     def read_audio(self, limit):
         content_type = self.headers.get_content_type()
-        if not content_type.startswith('audio/') and content_type not in {'application/octet-stream', 'video/mp4', 'video/quicktime', 'video/webm'}:
-            raise EngineError(415, 'Erwartet wird eine Audiodatei.')
+        containers = {'application/octet-stream', 'application/x-m4a', 'application/ogg',
+                      'video/mp4', 'video/quicktime', 'video/webm'}
+        if not content_type.startswith('audio/') and content_type not in containers:
+            raise EngineError(415, 'Wähle eine Audiodatei wie M4A, MP3, WAV, AAC oder WebM.')
         return self.read_body(limit)
 
     def read_text(self, limit=MAX_TTS_TEXT):
