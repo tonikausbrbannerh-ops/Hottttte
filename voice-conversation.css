@@ -21,7 +21,7 @@
 .voice-conversation-consent input { margin-top: .35rem; }
 #voiceUseLocal { justify-self: start; }
 .voice-conversation-status { overflow-wrap: anywhere; color: var(--accent); font-weight: 650; }
-.voice-conversation-status.error, #voiceProfileStatus.error { color: var(--warn); }
+.voice-conversation-status.error, #voiceProfileStatus.error, #voiceDraftStatus.error, #voiceCloudStatus.error, #voiceTestStatus.error { color: var(--warn); }
 .voice-conversation-transcript { display: grid; gap: .6rem; margin: 0; padding: .65rem .8rem; border-radius: .75rem; background: var(--card); overflow-wrap: anywhere; }
 .voice-conversation-transcript dt { color: var(--muted); font-size: .82rem; }
 .voice-conversation-transcript dd { margin: 0; white-space: pre-wrap; max-block-size: 15rem; overflow: auto; }
@@ -36,5 +36,5 @@
     padding-block-end: env(safe-area-inset-bottom);
     border-radius: 1.15rem 1.15rem 0 0;
   }
-  #voiceServiceUrl, #voiceServiceToken, #voiceOutputProvider { font-size: 1rem; }
+  #voiceServiceUrl, #voiceServiceToken, #voiceServiceMode, #voiceOutputProvider, #settingsVoiceOutputProvider { font-size: 1rem; }
 }

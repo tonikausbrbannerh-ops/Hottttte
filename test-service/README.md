@@ -1,6 +1,6 @@
 # HotteAI-Testsystem für lokale Projekte
 
-Das optionale Testsystem führt die vorhandenen Node-Tests eines lokalen Projekts aus. HotteAI 4.3.1 übergibt das Kandidaten-ZIP erst nach Freigabe. Der Dienst bindet sich an die Loopback-Adresse seines eigenen Rechners.
+Das optionale Testsystem führt die vorhandenen Node-Tests eines lokalen Projekts aus. HotteAI übergibt das Kandidaten-ZIP erst nach Freigabe. Der Dienst bindet sich an die Loopback-Adresse seines eigenen Rechners.
 
 ## Start
 

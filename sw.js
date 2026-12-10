@@ -1,8 +1,9 @@
 const scope = self.registration.scope;
 const cachePrefix = `hotteai-shell:${scope}:`;
 const stagedPrefix = `${cachePrefix}release:`;
-const release = '4.3.1';
-const cacheName = `${stagedPrefix}${release}`;
+const release = '4.3.2';
+const shellRevision = 'production-1';
+const cacheName = `${stagedPrefix}${release}:${shellRevision}`;
 const speechSamples = ['./speech-samples/thorsten.mp3', './speech-samples/mls.mp3']
   .map(path => new URL(path, scope).href);
 const shell = [
@@ -11,7 +12,7 @@ const shell = [
   './hotteai.css', './hotteai-hero.webp', './speech.js', './dev-ui.js', './dev-ui.css',
   './neural-speech.js', './neural-speech-worker.js', './project-archive.js', './local-project.js',
   './local-agent.js', './local-agent-panel.js', './attachments.js', './document-readers.js',
-  './voice-conversation.js', './voice-conversation.css', './voice-capture-worklet.js'
+  './voice-conversation.js', './voice-conversation.css', './voice-capture-worklet.js', './voice-profile-store.js'
 ].map(path => new URL(path, scope).href).concat(speechSamples);
 
 // Safari probes audio with byte ranges even when the file comes from the offline cache.
@@ -42,10 +43,11 @@ async function sampleRange(response, header) {
 
 async function prepareShell() {
   const previous = await caches.keys();
-  if (self.registration.active && previous.includes(cacheName)) throw Error('Eine geänderte App benötigt eine neue Release-Version.');
+  if (self.registration.active && previous.includes(cacheName)) throw Error('Eine geänderte App benötigt einen neuen Build-Stand.');
   const replies = await Promise.all(shell.map(async url => {
     const revision = new URL(url);
     revision.searchParams.set('hotteai-release', release);
+    revision.searchParams.set('hotteai-build', shellRevision);
     const response = await fetch(revision, {cache: 'reload', redirect: 'error'});
     if (!response.ok) throw Error(`Die App-Datei fehlt: ${new URL(url).pathname}`);
     if (new URL(url).pathname.endsWith('.js') && response.headers.get('Content-Type')?.includes('text/html')) {
@@ -58,10 +60,12 @@ async function prepareShell() {
     return new Response(body, {status: response.status, headers});
   }));
   const marker = `<meta name="hotteai-version" content="${release}">`;
+  const buildMarker = `<meta name="hotteai-build" content="${shellRevision}">`;
+  const entryPages = await Promise.all(replies.slice(0, 2).map(response => response.clone().text()));
   const versionSource = await replies[shell.indexOf(new URL('./math.js', scope).href)].clone().text();
   if (versionSource.match(/\bVERSION\s*=\s*['"]([^'"]+)['"]/u)?.[1] !== release ||
-      !(await replies[0].clone().text()).includes(marker) || !(await replies[1].clone().text()).includes(marker)) {
-    throw Error('App-Dateien gehören zu verschiedenen Release-Versionen.');
+      !entryPages.every(page => page.includes(marker) && page.includes(buildMarker))) {
+    throw Error('App-Dateien gehören zu verschiedenen Build-Ständen.');
   }
   const cache = await caches.open(cacheName);
   try {

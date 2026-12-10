@@ -1,20 +1,24 @@
 import {speechSegments, speechText} from './speech.js';
+import {clearVoiceDraft, loadVoiceDraft, storeVoiceDraft} from './voice-profile-store.js';
 
 const MAX_PROFILE_BYTES = 20 * 1024 * 1024;
 const MAX_AUDIO_BYTES = 6 * 1024 * 1024;
-const MIN_PROFILE_SECONDS = 6;
+const MAX_TRANSCRIPTION_SECONDS = 90;
 const MAX_PROFILE_SECONDS = 30;
 const MAX_TURN_SECONDS = 30;
 const OUTPUT_RATE = 16000;
 const SERVICE_KEY = 'hotteai-voice-service';
+const CONNECTION_KEY = 'hotteai-voice-connection';
 const LISTENING = 'Ich höre zu …';
 const ECHO_TAIL_MS = 260;
+const CLOUD_PROBE_CACHE_MS = 12000;
 const SERVICE_BUSY_DELAYS = [300, 750, 1500, 3000, 5000];
 const HEYGEN_TEXT_LIMIT = 10000;
 const MAX_SPEECH_BYTES = 24 * 1024 * 1024;
 const MAX_STREAM_PART = 6 * 1024 * 1024;
 const MAX_STREAM_BYTES = 64 * 1024 * 1024;
 const STREAM_STALL_MS = 60000;
+const VOICE_TEST_TEXT = 'Hallo, hier ist HotteAI. Dies ist eine Hörprobe mit deiner eingerichteten Stimme.';
 
 function voiceOrigin(value) {
   let url;
@@ -73,6 +77,7 @@ function checkWav(audio) {
 
 async function callService(service, path, {method = 'GET', body, type, consent, signal, timeout = 90000, consume} = {}) {
   if (!service) throw Error('Verbinde zuerst deinen Sprachdienst.');
+  const direct = path.startsWith('/voice/');
   signal?.throwIfAborted();
   const control = new AbortController();
   const cancel = () => control.abort(signal.reason);
@@ -90,15 +95,20 @@ async function callService(service, path, {method = 'GET', body, type, consent, 
     if (!response.ok) {
       const details = await response.json().catch(() => ({}));
       const messages = {
-        401: 'Zugangscode abgelehnt. Prüfe den Zugangscode des Sprachdienstes.',
-        403: 'Zugang verweigert. Prüfe die Freigabe für diese HotteAI-Adresse am Sprachdienst.',
+        401: direct ? 'Der Chat-Worker hat den Zugang abgelehnt. Prüfe deinen vorhandenen Chat-Zugang.'
+          : 'Zugangscode abgelehnt. Prüfe den Zugangscode des Sprachdienstes.',
+        403: direct ? 'Zugang verweigert. Prüfe die Freigabe für deine HotteAI-GitHub-Pages-Adresse am Chat-Worker.'
+          : 'Zugang verweigert. Prüfe die Freigabe für diese HotteAI-Adresse am Sprachdienst.',
         413: 'Die Audiodatei ist für den Sprachdienst zu groß.',
         429: 'Der Sprachdienst verarbeitet gerade eine andere Anfrage.'
       };
       const detail = typeof details.error === 'string' && details.error.slice(0, 300);
-      const error = Error((response.status !== 401 && consume && detail) || messages[response.status] || detail ||
+      const unsupported = path === '/voice/health' && response.status === 404
+        ? 'Richte die direkte Sprachverbindung am Chat-Worker ein oder wähle den privaten Sprachdienst.' : '';
+      const error = Error(unsupported || (response.status !== 401 && (consume || direct) && detail) || messages[response.status] || detail ||
         'Der Sprachdienst meldet HTTP ' + response.status + '.');
       error.status = response.status;
+      error.code = typeof details.code === 'string' ? details.code : '';
       error.temporary = response.status === 429 || response.status === 408 || response.status >= 500;
       throw error;
     }
@@ -115,11 +125,15 @@ async function callService(service, path, {method = 'GET', body, type, consent, 
     return result;
   } catch (error) {
     if (signal?.aborted) throw signal.reason;
-    if (control.signal.reason?.name === 'TimeoutError') throw Object.assign(Error('Der Sprachdienst hat zu lange gebraucht.'), {temporary: true});
-    if (error instanceof TypeError) throw Object.assign(
-      Error('Der Sprachdienst ist nicht erreichbar. Prüfe Adresse, HTTPS und die Freigabe für diese HotteAI-Adresse.'),
-      {temporary: true}
-    );
+    if (control.signal.reason?.name === 'TimeoutError') {
+      throw Object.assign(Error(direct ? 'Der Chat-Worker hat zu lange gebraucht.' : 'Der Sprachdienst hat zu lange gebraucht.'), {temporary: true});
+    }
+    if (error instanceof TypeError) {
+      const message = direct
+        ? 'Der Chat-Worker ist für die Sprachfunktion nicht erreichbar. Prüfe den vorhandenen Chat-Zugang und die Freigabe deiner HotteAI-GitHub-Pages-Adresse.'
+        : 'Der Sprachdienst ist nicht erreichbar. Prüfe Adresse, HTTPS und die Freigabe für diese HotteAI-Adresse.';
+      throw Object.assign(Error(message), {temporary: true});
+    }
     throw error;
   } finally {
     clearTimeout(timer);
@@ -166,6 +180,43 @@ function wavRecord(frames, sourceRate) {
     view.setInt16(44 + index * 2, Math.round(sample * (sample < 0 ? 32768 : 32767)), true);
   }
   return new Blob([bytes], {type: 'audio/wav'});
+}
+
+function canonicalRecording(header) {
+  if (header.byteLength < 44) return false;
+  const view = new DataView(header);
+  return view.getUint32(0) === 0x52494646 && view.getUint32(8) === 0x57415645 &&
+    view.getUint32(12) === 0x666d7420 && view.getUint32(16, true) === 16 &&
+    view.getUint16(20, true) === 1 && view.getUint16(22, true) === 1 &&
+    view.getUint32(24, true) === OUTPUT_RATE && view.getUint16(34, true) === 16 &&
+    view.getUint32(36) === 0x64617461;
+}
+
+async function prepareCloudRecording(file, signal) {
+  if (canonicalRecording(await file.slice(0, 44).arrayBuffer())) {
+    signal?.throwIfAborted();
+    return file;
+  }
+  const context = audioContext();
+  try {
+    const bytes = await file.arrayBuffer();
+    signal?.throwIfAborted();
+    const audio = await context.decodeAudioData(bytes);
+    signal?.throwIfAborted();
+    if (audio.duration > MAX_TRANSCRIPTION_SECONDS) throw Error('Für die Spracherkennung sind maximal 90 Sekunden pro Aufnahme möglich.');
+    const mono = new Float32Array(audio.length);
+    for (let channel = 0; channel < audio.numberOfChannels; channel++) {
+      const samples = audio.getChannelData(channel);
+      for (let index = 0; index < mono.length; index++) mono[index] += samples[index] / audio.numberOfChannels;
+    }
+    return wavRecord([mono], audio.sampleRate);
+  } catch (error) {
+    signal?.throwIfAborted();
+    if (error?.name === 'EncodingError' || error?.name === 'NotSupportedError') {
+      throw Error('Wähle für den Chat-Worker eine WAV-Datei oder ein vom Browser unterstütztes Audioformat.');
+    }
+    throw error;
+  } finally { closeAudio(context); }
 }
 
 class SpeechGate {
@@ -466,6 +517,7 @@ async function playHeyGenStream(context, response, signal, onStart, onEnd) {
 
 export function initVoiceConversation({
   onTurn, beforeOpen = () => {}, stopExistingSpeech = () => {},
+  getCloudVoiceAccess = () => null,
   formatSpeech = text => speechText(text, 'standard')
 }) {
   const element = id => document.getElementById(id);
@@ -473,12 +525,19 @@ export function initVoiceConversation({
   const serviceForm = element('voiceServiceConnect');
   const address = element('voiceServiceUrl');
   const token = element('voiceServiceToken');
+  const serviceMode = element('voiceServiceMode');
+  const cloudCheck = element('voiceCloudCheck');
+  const cloudStatus = element('voiceCloudStatus');
+  const groqConsent = element('voiceCloudGroqConsent');
   const providerSelect = element('voiceOutputProvider');
+  const settingsProvider = element('settingsVoiceOutputProvider');
+  const settingsVoiceStatus = element('settingsVoiceOutputStatus');
   const heygenConsent = element('voiceHeyGenConsent');
   const useLocal = element('voiceUseLocal');
   const consent = element('voiceProfileConsent');
   const status = element('voiceConversationStatus');
   const profileStatus = element('voiceProfileStatus');
+  const draftStatus = element('voiceDraftStatus');
   const fileInput = element('voiceProfileFile');
   const start = element('voiceConversationStart');
   const stopButton = element('voiceConversationStop');
@@ -487,7 +546,11 @@ export function initVoiceConversation({
   const finish = element('voiceProfileFinish');
   const cancelRecord = element('voiceProfileCancel');
   const importButton = element('voiceProfileImport');
+  const uploadButton = element('voiceProfileUpload');
   const deleteProfile = element('voiceProfileDelete');
+  const voiceTest = element('voiceTest');
+  const voiceTestStop = element('voiceTestStop');
+  const voiceTestStatus = element('voiceTestStatus');
   let service;
   let profile = false;
   let sttReady = true;
@@ -495,11 +558,33 @@ export function initVoiceConversation({
   let heygenMode;
   let voiceProvider = 'local';
   let heygenApproved = false;
+  let connection = 'companion';
+  let cloudAccess;
+  let cloudHealth;
+  let cloudProbe;
+  let cloudCheckedAt = 0;
+  let cloudHealthError = '';
+  let cloudQuotaExhausted = false;
+  let cloudHeygenApproved = false;
+  let cloudGroqApproved = false;
+  let cloudTranscriptionScope = new AbortController();
   let session;
   let solo;
   let operation;
+  let testingVoice;
+  let draft;
+  let draftPlayback;
+  let draftRevision = 0;
 
-  try { address.value = localStorage.getItem(SERVICE_KEY) || ''; } catch { /* Optional host preference. */ }
+  try {
+    address.value = localStorage.getItem(SERVICE_KEY) || '';
+    if (localStorage.getItem(CONNECTION_KEY) === 'cloudflare') connection = 'cloudflare';
+  } catch { /* Optional connection preferences. */ }
+  consent.checked = false;
+  const directMode = () => connection === 'cloudflare';
+  const currentHeygenMode = () => directMode() ? cloudHealth?.heygen.mode : heygenMode;
+  const currentHeygenApproval = () => directMode() ? cloudHeygenApproved : heygenApproved;
+  const CHAT_ACCESS_REQUIRED = 'Richte zuerst den Chat-Zugang unter Einstellungen & Modelle ein.';
 
   function writeStatus(target, text, error = false) {
     if (target.textContent !== text) target.textContent = text;
@@ -507,6 +592,17 @@ export function initVoiceConversation({
   }
 
   function initialStatus() {
+    if (directMode()) {
+      if (!cloudAccess) return CHAT_ACCESS_REQUIRED;
+      if (cloudHealthError) return cloudHealthError;
+      if (!cloudHealth) return 'Prüfe die direkte Sprachverbindung am Chat-Worker.';
+      if (cloudQuotaExhausted) return 'Das Turbo-Free-Kontingent für HeyGen – Hotte ist ausgeschöpft.';
+      if (!cloudHealth.heygen.ready) return cloudHealth.heygen.message || 'Richte HeyGen am Chat-Worker ein.';
+      if (!cloudHeygenApproved) return 'Gib deine HeyGen-Stimme für diese Sitzung frei.';
+      if (!cloudHealth.transcription.ready) return cloudHealth.transcription.message || 'Richte Groq für die Spracherkennung ein.';
+      if (!cloudGroqApproved) return 'Gib die kostenlose Groq-Spracherkennung für diese Sitzung frei.';
+      return 'Bereit für dein Sprachgespräch über den Chat-Worker.';
+    }
     if (!service) return 'Verbinde deinen Sprachdienst.';
     if (voiceProvider === 'heygen') {
       if (!heygenApproved) return 'Gib deine HeyGen-Stimme für diese Sitzung frei.';
@@ -518,38 +614,135 @@ export function initVoiceConversation({
   }
 
   function outputReady() {
+    if (directMode()) return Boolean(cloudAccess && !cloudProbe && !cloudQuotaExhausted && cloudHealth?.heygen.ready && cloudHeygenApproved);
     return Boolean(service && (voiceProvider === 'heygen' ? heygenMode && heygenApproved : profile && cloneReady));
   }
 
+  function transcriptionReady() {
+    if (directMode()) return Boolean(cloudAccess && !cloudProbe && cloudHealth?.transcription.ready && cloudGroqApproved);
+    return Boolean(service && sttReady);
+  }
+
+  function directTranscriptionStatus() {
+    if (!cloudAccess) return CHAT_ACCESS_REQUIRED;
+    if (!cloudHealth) return 'Prüfe die direkte Sprachverbindung am Chat-Worker.';
+    return cloudHealth.transcription.ready
+      ? 'Gib die kostenlose Groq-Spracherkennung für diese Sitzung frei.'
+      : cloudHealth.transcription.message || 'Richte Groq für die direkte Spracherkennung ein.';
+  }
+
+  function resetCloudApprovals() {
+    cloudHealth = undefined;
+    revokeCloudApprovals();
+  }
+
+  function revokeCloudApprovals() {
+    cloudHeygenApproved = false;
+    revokeCloudTranscription();
+  }
+
+  function revokeCloudTranscription() {
+    cloudGroqApproved = false;
+    cloudTranscriptionScope.abort(new DOMException('Die Freigabe für die Spracherkennung wurde beendet.', 'AbortError'));
+    cloudTranscriptionScope = new AbortController();
+  }
+
+  function cancelCloudProbe() {
+    const pending = cloudProbe;
+    cloudProbe = undefined;
+    pending?.abort();
+  }
+
+  function refreshCloudAccess({recheck = false} = {}) {
+    let next;
+    try {
+      const current = getCloudVoiceAccess();
+      if (current?.origin && typeof current.token === 'string' && current.token) {
+        next = {origin: voiceOrigin(current.origin), token: current.token};
+      }
+    } catch { /* Existing Chat Worker access is required. */ }
+    if (next?.origin === cloudAccess?.origin && next?.token === cloudAccess?.token) {
+      if (recheck && cloudAccess) void verifyCloudConnection();
+      return;
+    }
+    cloudAccess = next;
+    cancelCloudProbe();
+    resetCloudApprovals();
+    cloudCheckedAt = 0;
+    cloudHealthError = '';
+    cloudQuotaExhausted = false;
+    if (directMode()) {
+      testingVoice?.abort();
+      stopSolo();
+      if (session?.kind === 'conversation') endSession(session, 'Der Chat-Zugang wurde geändert.');
+      writeStatus(cloudStatus, next ? 'Prüfe deinen aktuellen Chat-Worker.' : CHAT_ACCESS_REQUIRED);
+      writeStatus(status, initialStatus());
+    }
+    refreshControls();
+    if (cloudAccess) void verifyCloudConnection();
+  }
+
+  function hotteAvailability() {
+    if (!cloudAccess) return 'HeyGen – Hotte verwendet den Zugang deines Chat-Workers.';
+    if (cloudProbe) return 'HeyGen – Hotte wird geprüft …';
+    if (cloudQuotaExhausted) return 'HeyGen – Hotte · Turbo-Free-Kontingent ausgeschöpft.';
+    if (cloudHealthError) return cloudHealthError;
+    const heygen = cloudHealth?.heygen;
+    if (!heygen?.ready) return heygen?.message || 'Die Einrichtung von HeyGen – Hotte wird am Chat-Worker geprüft.';
+    const mode = heygen.mode === 'paid' ? 'Kostenpflichtig' : 'Turbo Free';
+    const remaining = heygen.remaining == null ? 'Restkontingent unbekannt (HeyGen meldet den Reststand nicht über die API)'
+      : 'Restkontingent ' + new Intl.NumberFormat('de-DE').format(heygen.remaining);
+    return 'HeyGen – Hotte eingerichtet · ' + mode + ' · ' + remaining + '.';
+  }
+
   function refreshOutputControls(busy) {
-    const heygen = voiceProvider === 'heygen';
-    const paid = heygenMode === 'paid';
+    const direct = directMode();
+    const heygen = direct || voiceProvider === 'heygen';
+    const mode = currentHeygenMode();
+    const approved = currentHeygenApproval();
+    const paid = mode === 'paid';
     const label = paid ? 'HeyGen (kostenpflichtig)' : 'HeyGen Turbo Free';
-    providerSelect.value = voiceProvider;
-    providerSelect.disabled = !service || busy;
-    const option = providerSelect.options[1];
-    option.disabled = !heygenMode;
-    option.textContent = heygenMode ? 'Eigene Stimme · ' + label : 'Eigene Stimme · HeyGen';
-    element('voiceHeyGenConsentRow').hidden = !heygen;
-    heygenConsent.checked = heygenApproved;
-    heygenConsent.disabled = busy || !heygenMode;
+    for (const select of [providerSelect, settingsProvider]) {
+      select.value = direct ? 'cloudflare' : voiceProvider;
+      select.disabled = busy;
+      select.options[1].disabled = !heygenMode;
+      select.options[2].disabled = !cloudAccess;
+    }
+    const availability = hotteAvailability();
+    writeStatus(settingsVoiceStatus, availability);
+    element('voiceHeyGenConsentRow').hidden = !heygen || (direct && !cloudHealth?.heygen.ready);
+    heygenConsent.checked = approved;
+    heygenConsent.disabled = busy || !mode || (direct && (Boolean(cloudProbe) || cloudQuotaExhausted));
     element('voiceHeyGenConsentText').textContent = paid
       ? 'Ich erlaube für diese Sitzung kostenpflichtige Sprachausgabe mit meiner eigenen HeyGen-Stimme und die Übermittlung der Antworttexte an HeyGen.'
       : 'Ich erlaube für diese Sitzung, Antworttexte an HeyGen Turbo Free zu senden und meine dort hinterlegte eigene Stimme zu verwenden.';
-    element('voiceHeyGenStatus').textContent = !service ? 'Verbinde den Sprachdienst, um die eingerichteten Stimmen zu sehen.'
-      : !heygenMode ? 'Die lokale Stimme ist vorausgewählt. HeyGen ist auf diesem Sprachdienst nicht freigegeben.'
-        : heygenApproved ? label + ' ist für diese Sitzung freigegeben.'
-          : label + ' ist eingerichtet. Wähle HeyGen und bestätige die Freigabe für diese Sitzung.';
-    useLocal.hidden = !heygen;
+    const approval = approved ? ' Für diese Sitzung freigegeben.' : ' Bestätige die Freigabe für diese Sitzung.';
+    element('voiceHeyGenStatus').textContent = direct
+      ? availability + (mode && !cloudProbe && !cloudQuotaExhausted ? approval : '')
+      : heygen && mode ? label + ' am privaten Sprachdienst.' + approval : availability;
+    useLocal.hidden = !heygen || direct;
     useLocal.disabled = Boolean(operation);
+    voiceTest.disabled = !outputReady() || busy;
+    voiceTestStop.hidden = !testingVoice;
   }
 
   function refreshControls() {
     const talking = session?.kind === 'conversation';
     const recording = session?.kind === 'profile';
-    const busy = Boolean(session || operation);
-    const canProfile = Boolean(service && !busy && consent.checked);
+    const busy = Boolean(session || operation || testingVoice || draftPlayback);
     const submit = serviceForm.querySelector('button[type="submit"]');
+    const direct = directMode();
+    serviceMode.value = connection;
+    serviceMode.disabled = busy;
+    serviceForm.hidden = direct;
+    element('voiceCloudSettings').hidden = !direct;
+    cloudCheck.disabled = busy || !cloudAccess || Boolean(cloudProbe);
+    const speechRecognition = cloudHealth?.transcription;
+    element('voiceCloudGroqStatus').hidden = !speechRecognition;
+    element('voiceCloudGroqStatus').textContent = speechRecognition?.message || '';
+    element('voiceCloudGroqConsentRow').hidden = !speechRecognition?.ready;
+    groqConsent.checked = cloudGroqApproved;
+    groqConsent.disabled = busy || !speechRecognition?.ready || Boolean(cloudProbe);
     address.readOnly = Boolean(service || busy);
     token.disabled = Boolean(service || busy);
     submit.hidden = Boolean(service);
@@ -557,28 +750,37 @@ export function initVoiceConversation({
     element('voiceServiceDisconnect').hidden = !service;
     element('voiceServiceDisconnect').disabled = Boolean(operation);
     start.hidden = talking;
-    start.disabled = !outputReady() || !sttReady || busy;
+    start.disabled = !outputReady() || !transcriptionReady() || busy;
     stopButton.hidden = !talking;
     interrupt.hidden = !talking;
     interrupt.disabled = !session?.turn;
     element('voiceConversationHint').hidden = !talking;
-    consent.disabled = !service || busy;
+    consent.disabled = busy;
     record.hidden = recording;
-    record.disabled = !canProfile;
+    record.disabled = busy || !consent.checked;
     finish.hidden = cancelRecord.hidden = !recording;
-    finish.disabled = !recording || session.framesLength < MIN_PROFILE_SECONDS * session.context.sampleRate;
-    importButton.disabled = fileInput.disabled = !canProfile;
+    finish.disabled = !recording || session.framesLength === 0;
+    importButton.disabled = fileInput.disabled = busy;
+    element('voiceCompanionProfile').hidden = direct;
+    uploadButton.hidden = !service;
+    uploadButton.disabled = busy || !draft || !consent.checked;
+    uploadButton.textContent = profile ? 'Stimmprofil ersetzen' : 'Stimmprofil erstellen';
     deleteProfile.hidden = !profile;
     deleteProfile.disabled = busy;
+    element('voiceDraftActions').hidden = !draft;
+    element('voiceDraftListen').disabled = busy;
+    element('voiceDraftStop').hidden = !draftPlayback;
+    element('voiceDraftDelete').disabled = busy;
     refreshOutputControls(busy);
   }
 
   function idleProfileStatus() {
-    return profile ? 'Dein Stimmprofil ist gespeichert.' : service ? 'Nimm eine Stimmprobe auf oder wähle eine Audiodatei.' : 'Verbinde deinen Sprachdienst.';
+    return profile ? 'Dein Stimmprofil ist gespeichert.' : service ? 'Übertrage deine eigene Stimmprobe ausdrücklich, um ein Stimmprofil zu erstellen.'
+      : 'Verbinde deinen privaten Sprachdienst, um ein Stimmprofil einzurichten.';
   }
 
   async function runOperation(channel, action) {
-    if (operation || session) return;
+    if (operation || session || testingVoice || draftPlayback) return;
     const control = new AbortController();
     operation = control;
     refreshControls();
@@ -593,14 +795,30 @@ export function initVoiceConversation({
   async function transcribe(file, {signal} = {}) {
     if (!(file instanceof Blob) || !file.size) throw Error('Wähle eine Audiodatei mit Inhalt.');
     if (file.size > MAX_AUDIO_BYTES) throw Error('Für die Spracherkennung sind maximal 6 MiB pro Aufnahme möglich.');
-    const result = await callService(service, '/transcribe', {
-      method: 'POST', body: file, type: file.type || 'application/octet-stream', signal, timeout: 145000
+    const direct = directMode();
+    if (direct) refreshCloudAccess();
+    if (direct && !transcriptionReady()) throw Error(directTranscriptionStatus());
+    const access = direct ? cloudAccess : service;
+    if (direct) {
+      const approval = cloudTranscriptionScope.signal;
+      signal = signal ? AbortSignal.any([signal, approval]) : approval;
+    }
+    const body = direct ? await prepareCloudRecording(file, signal) : file;
+    if (direct) {
+      refreshCloudAccess();
+      signal?.throwIfAborted();
+      if (access !== cloudAccess || !directMode() || !transcriptionReady()) throw Error(directTranscriptionStatus());
+    }
+    const result = await callService(access, direct ? '/voice/transcribe' : '/transcribe', {
+      method: 'POST', body, type: direct ? 'audio/wav' : file.type || 'application/octet-stream',
+      consent: direct ? 'groq-free' : undefined, signal, timeout: 145000
     });
     if (typeof result.text !== 'string') throw Error('Der Sprachdienst hat kein Transkript geliefert.');
     return result.text.trim();
   }
 
   async function transcribeTurn(file, signal) {
+    if (directMode()) return transcribe(file, {signal});
     for (let attempt = 0; ; attempt++) {
       try { return await transcribe(file, {signal}); }
       catch (error) {
@@ -614,17 +832,30 @@ export function initVoiceConversation({
 
   async function speakThrough(context, text, signal, onStart, onEnd) {
     const spoken = formatSpeech(text).trim();
-    if (voiceProvider === 'heygen') {
+    const direct = directMode();
+    if (direct) refreshCloudAccess();
+    signal.throwIfAborted();
+    if (direct || voiceProvider === 'heygen') {
       if (!spoken) throw Error('Kein Text zum Vorlesen.');
       if (Array.from(spoken).length > HEYGEN_TEXT_LIMIT) {
         throw Error('Diese Antwort überschreitet das HeyGen-Limit von 10.000 Zeichen. Wähle die lokale Stimme oder bitte um eine kürzere Antwort.');
       }
-      if (!heygenMode || !heygenApproved) throw Error('Gib deine HeyGen-Stimme für diese Sitzung frei.');
-      await callService(service, '/synthesize/heygen', {
-        method: 'POST', body: JSON.stringify({text: spoken}), type: 'application/json',
-        consent: 'heygen-' + heygenMode, signal,
-        consume: (response, active) => playHeyGenStream(context, response, active, onStart, onEnd)
-      });
+      const mode = currentHeygenMode();
+      if (!mode || !currentHeygenApproval()) throw Error('Gib deine HeyGen-Stimme für diese Sitzung frei.');
+      try {
+        await callService(direct ? cloudAccess : service, direct ? '/voice/synthesize' : '/synthesize/heygen', {
+          method: 'POST', body: JSON.stringify({text: spoken}), type: 'application/json',
+          consent: 'heygen-' + mode, signal,
+          consume: (response, active) => playHeyGenStream(context, response, active, onStart, onEnd)
+        });
+      } catch (error) {
+        if (direct && mode === 'free' && currentHeygenMode() === 'free' && error.status === 402 && error.code === 'quota') {
+          cloudQuotaExhausted = true;
+          cloudHeygenApproved = false;
+          refreshControls();
+        }
+        throw error;
+      }
       return;
     }
     const parts = speechSegments(spoken, 400);
@@ -654,6 +885,7 @@ export function initVoiceConversation({
   }
 
   async function speak(text, {signal} = {}) {
+    if (directMode()) refreshCloudAccess();
     if (!outputReady()) throw Error(initialStatus());
     if (session) throw Error('Beende zuerst die laufende Mikrofonaufnahme.');
     signal?.throwIfAborted();
@@ -691,11 +923,13 @@ export function initVoiceConversation({
     current.controller.abort();
     current.turn?.abort();
     detachMicrophone(current);
-    writeStatus(current.kind === 'profile' ? profileStatus : status, text, error);
+    writeStatus(current.kind === 'profile' ? draftStatus : status, text, error);
     refreshControls();
   }
 
   function stop() {
+    testingVoice?.abort();
+    stopDraftPlayback();
     stopSolo();
     endSession(session, session?.kind === 'profile' ? 'Aufnahme verworfen.' : 'Sprachgespräch beendet.');
   }
@@ -759,19 +993,20 @@ export function initVoiceConversation({
     const elapsed = Math.floor(current.framesLength / rate);
     if (elapsed !== current.elapsed) {
       current.elapsed = elapsed;
-      writeStatus(profileStatus, 'Aufnahme · ' + elapsed + ' von ' + MAX_PROFILE_SECONDS + ' Sekunden');
+      writeStatus(draftStatus, 'Aufnahme · ' + elapsed + ' von ' + MAX_PROFILE_SECONDS + ' Sekunden');
       refreshControls();
     }
     if (current.framesLength >= MAX_PROFILE_SECONDS * rate) {
       detachMicrophone(current);
-      writeStatus(profileStatus, 'Die Aufnahme ist bereit. Speichere sie als Stimmprofil oder verwirf sie.');
+      writeStatus(draftStatus, 'Die Aufnahme ist bereit. Speichere sie auf diesem Gerät oder verwirf sie.');
     }
   }
 
   async function startCapture(kind) {
-    const channel = kind === 'profile' ? profileStatus : status;
-    if (operation || session) return;
-    if (kind === 'profile' ? !(service && consent.checked) : !(outputReady() && sttReady)) return;
+    const channel = kind === 'profile' ? draftStatus : status;
+    if (operation || session || testingVoice || draftPlayback) return;
+    if (kind === 'conversation' && directMode()) refreshCloudAccess();
+    if (kind === 'profile' ? !consent.checked : !(outputReady() && transcriptionReady())) return;
     let current;
     try {
       stopSolo();
@@ -797,7 +1032,7 @@ export function initVoiceConversation({
           ? 'Sprich einfach los. Eine kurze Pause schickt deinen Satz ab. Du kannst eine Antwort durch Sprechen unterbrechen.'
           : 'Sprich einfach los. Nutze während der Audioausgabe „Antwort unterbrechen“, um weiterzusprechen.';
         writeStatus(status, LISTENING);
-      } else writeStatus(profileStatus, 'Sprich jetzt in deiner natürlichen Stimme.');
+      } else writeStatus(draftStatus, 'Sprich jetzt in deiner natürlichen Stimme.');
     } catch (error) {
       if (current) endSession(current, error.message, true);
       else writeStatus(channel, error.message, true);
@@ -805,7 +1040,8 @@ export function initVoiceConversation({
   }
 
   function uploadProfile(file) {
-    if (!service || !consent.checked || !file) return;
+    if (directMode() || !service || !consent.checked || !file) return;
+    if (profile && !confirm('Gespeichertes Stimmprofil durch diese eigene Stimmprobe ersetzen?')) return;
     stopSolo();
     void runOperation(profileStatus, async signal => {
       if (!file.size || file.size > MAX_PROFILE_BYTES) throw Error('Die Stimmprobe muss eine Audiodatei mit bis zu 20 MiB sein.');
@@ -821,22 +1057,169 @@ export function initVoiceConversation({
     });
   }
 
+  async function restoreDraft() {
+    const revision = draftRevision;
+    try {
+      const saved = await loadVoiceDraft();
+      if (revision !== draftRevision || !saved) return;
+      draft = saved;
+      writeStatus(draftStatus, 'Stimmprobe „' + draft.name + '“ lokal gespeichert.');
+      refreshControls();
+    } catch (error) {
+      if (revision === draftRevision) writeStatus(draftStatus, error.message, true);
+    }
+  }
+
+  function saveLocalDraft(blob, name, fromRecording = false) {
+    void runOperation(draftStatus, async () => {
+      ++draftRevision;
+      if (!fromRecording) consent.checked = false;
+      writeStatus(draftStatus, 'Stimmprobe wird auf diesem Gerät gespeichert …');
+      try {
+        draft = await storeVoiceDraft({blob, name});
+        writeStatus(draftStatus, 'Stimmprobe „' + draft.name + '“ lokal gespeichert.');
+      } catch (error) {
+        if (error?.draft) {
+          draft = {...error.draft, ephemeral: true};
+          writeStatus(draftStatus, error.message + ' Die Stimmprobe bleibt für diese Sitzung verfügbar.', true);
+        } else throw error;
+      }
+    });
+  }
+
+  function stopDraftPlayback(message = '', error = false) {
+    if (!draftPlayback) return;
+    const {audio, url} = draftPlayback;
+    draftPlayback = undefined;
+    audio.onended = audio.onerror = null;
+    audio.pause();
+    audio.removeAttribute('src');
+    URL.revokeObjectURL(url);
+    if (message) writeStatus(draftStatus, message, error);
+    refreshControls();
+  }
+
+  function listenToDraft() {
+    if (!draft || session || operation || testingVoice || draftPlayback) return;
+    stopExistingSpeech();
+    stopSolo();
+    const url = URL.createObjectURL(draft.blob);
+    const audio = new Audio(url);
+    const playback = {audio, url};
+    draftPlayback = playback;
+    const failed = () => {
+      if (draftPlayback === playback) {
+        stopDraftPlayback('Diese Stimmprobe kann in diesem Browser nicht abgespielt werden. Probiere WAV, MP3 oder M4A.', true);
+      }
+    };
+    audio.onerror = failed;
+    audio.onended = () => {
+      if (draftPlayback === playback) stopDraftPlayback('Stimmprobe abgespielt.');
+    };
+    refreshControls();
+    writeStatus(draftStatus, 'Lokale Stimmprobe wird abgespielt …');
+    void audio.play().catch(failed);
+  }
+
   function open() {
     if (dialog.open) return;
     beforeOpen();
+    refreshCloudAccess({recheck: true});
     dialog.showModal();
+    if (directMode() && !cloudAccess) {
+      writeStatus(cloudStatus, CHAT_ACCESS_REQUIRED);
+      writeStatus(status, initialStatus());
+    }
     refreshControls();
   }
 
   function selectProvider(provider) {
+    if (provider === 'cloudflare') {
+      refreshCloudAccess();
+      if (cloudAccess) switchConnection('cloudflare');
+      else refreshControls();
+      return;
+    }
+    if (directMode()) switchConnection('companion');
     if (provider === 'heygen' && !heygenMode) provider = 'local';
     if (voiceProvider !== provider) {
       stop();
       voiceProvider = provider;
       heygenApproved = false;
+      refreshCloudAccess({recheck: true});
       writeStatus(status, initialStatus());
     }
     refreshControls();
+  }
+
+  function switchConnection(next) {
+    if (next === connection) return;
+    stop();
+    revokeCloudApprovals();
+    connection = next;
+    try { localStorage.setItem(CONNECTION_KEY, next); } catch { /* Optional connection preference. */ }
+    voiceTestStatus.hidden = true;
+    refreshCloudAccess({recheck: true});
+    if (directMode()) {
+      if (!cloudAccess) writeStatus(cloudStatus, CHAT_ACCESS_REQUIRED);
+      element('voiceOutputSettings').open = true;
+    }
+    writeStatus(status, initialStatus());
+    refreshControls();
+  }
+
+  function readCloudHealth(result) {
+    if (typeof result?.heygen?.ready !== 'boolean' || typeof result?.transcription?.ready !== 'boolean') {
+      throw Error('Aktualisiere den Chat-Worker auf eine Version mit direkter Sprachverbindung.');
+    }
+    const mode = result.heygen.ready && ['free', 'paid'].includes(result.heygen.mode) ? result.heygen.mode : undefined;
+    if (cloudHealth?.heygen.mode !== mode) cloudHeygenApproved = false;
+    if (mode === 'paid') cloudQuotaExhausted = false;
+    if (!result.transcription.ready) revokeCloudTranscription();
+    const remaining = result.heygen.remaining;
+    cloudHealth = {
+      heygen: {
+        ready: Boolean(mode), mode,
+        message: typeof result.heygen.message === 'string' ? result.heygen.message : '',
+        remaining: Number.isSafeInteger(remaining) && remaining >= 0 ? remaining : null
+      },
+      transcription: {
+        ready: result.transcription.ready,
+        message: typeof result.transcription.message === 'string' ? result.transcription.message : ''
+      }
+    };
+  }
+
+  async function verifyCloudConnection({force = false} = {}) {
+    const access = cloudAccess;
+    if (!access || cloudProbe || (!force && Date.now() - cloudCheckedAt < CLOUD_PROBE_CACHE_MS)) return;
+    const controller = new AbortController();
+    const {signal} = controller;
+    cloudProbe = controller;
+    writeStatus(cloudStatus, 'Direkte Sprachverbindung wird geprüft …');
+    refreshControls();
+    try {
+      const result = await callService(access, '/voice/health', {signal, timeout: 15000});
+      refreshCloudAccess();
+      signal.throwIfAborted();
+      if (access !== cloudAccess) return;
+      readCloudHealth(result);
+      cloudCheckedAt = Date.now();
+      cloudHealthError = '';
+      writeStatus(cloudStatus, 'Direkte Sprachverbindung geprüft.');
+      if (directMode() && !session) writeStatus(status, initialStatus());
+    } catch (error) {
+      if (!signal.aborted) {
+        resetCloudApprovals();
+        cloudCheckedAt = Date.now();
+        cloudHealthError = error.message;
+        writeStatus(cloudStatus, error.message, true);
+        if (directMode() && !session) writeStatus(status, initialStatus(), true);
+      }
+    } finally {
+      if (cloudProbe === controller) cloudProbe = undefined;
+      refreshControls();
+    }
   }
 
   element('voiceConversationOpen').onclick = open;
@@ -845,17 +1228,53 @@ export function initVoiceConversation({
     element('voiceOutputSettings').open = true;
     open();
   };
-  providerSelect.onchange = () => selectProvider(providerSelect.value);
-  useLocal.onclick = () => selectProvider('local');
-  heygenConsent.onchange = () => {
-    heygenApproved = Boolean(voiceProvider === 'heygen' && heygenMode && heygenConsent.checked);
-    if (!heygenApproved) stopSolo();
+  serviceMode.onchange = () => switchConnection(serviceMode.value === 'cloudflare' ? 'cloudflare' : 'companion');
+  cloudCheck.onclick = () => {
+    refreshCloudAccess();
+    void verifyCloudConnection({force: true});
+  };
+  groqConsent.onchange = () => {
+    const checked = groqConsent.checked;
+    refreshCloudAccess();
+    if (directMode() && cloudHealth?.transcription.ready && checked) cloudGroqApproved = true;
+    else revokeCloudTranscription();
     writeStatus(status, initialStatus());
     refreshControls();
   };
+  providerSelect.onchange = () => selectProvider(providerSelect.value);
+  settingsProvider.onchange = () => selectProvider(settingsProvider.value);
+  useLocal.onclick = () => selectProvider('local');
+  heygenConsent.onchange = () => {
+    const checked = heygenConsent.checked;
+    if (directMode()) {
+      refreshCloudAccess();
+      cloudHeygenApproved = Boolean(cloudHealth?.heygen.ready && !cloudProbe && !cloudQuotaExhausted && checked);
+    } else heygenApproved = Boolean(voiceProvider === 'heygen' && heygenMode && checked);
+    if (!currentHeygenApproval()) stopSolo();
+    writeStatus(status, initialStatus());
+    refreshControls();
+  };
+  voiceTest.onclick = () => {
+    refreshCloudAccess();
+    if (!outputReady() || session || operation || testingVoice) return;
+    stopExistingSpeech();
+    const controller = new AbortController();
+    testingVoice = controller;
+    voiceTestStatus.hidden = false;
+    writeStatus(voiceTestStatus, 'Hörprobe wird erzeugt …');
+    refreshControls();
+    void speak(VOICE_TEST_TEXT, {signal: controller.signal}).then(
+      () => writeStatus(voiceTestStatus, 'Hörprobe abgespielt.'),
+      error => writeStatus(voiceTestStatus, controller.signal.aborted ? 'Hörprobe beendet.' : error.message, !controller.signal.aborted)
+    ).finally(() => {
+      if (testingVoice === controller) testingVoice = undefined;
+      refreshControls();
+    });
+  };
+  voiceTestStop.onclick = () => testingVoice?.abort();
   serviceForm.onsubmit = event => {
     event.preventDefault();
-    if (service) return;
+    if (service || directMode()) return;
     void runOperation(status, async signal => {
       const candidate = {origin: voiceOrigin(address.value.trim()), token: token.value.trim()};
       if (!candidate.token) throw Error('Gib den Zugangscode des Sprachdienstes ein.');
@@ -871,11 +1290,10 @@ export function initVoiceConversation({
       heygenApproved = false;
       token.value = '';
       address.value = candidate.origin;
-      consent.checked = false;
       try { localStorage.setItem(SERVICE_KEY, candidate.origin); } catch { /* Optional host preference. */ }
       element('voiceServiceSettings').open = false;
       if (heygenMode) element('voiceOutputSettings').open = true;
-      element('voiceProfileSettings').open = !profile;
+      if (!profile) element('voiceProfileSettings').open = true;
       writeStatus(profileStatus, idleProfileStatus());
       writeStatus(status, initialStatus());
     });
@@ -906,17 +1324,36 @@ export function initVoiceConversation({
     if (!session || session.kind !== 'profile' || finish.disabled) return;
     const wav = wavRecord(session.frames, session.context.sampleRate);
     endSession(session, 'Aufnahme abgeschlossen.');
-    uploadProfile(wav);
+    saveLocalDraft(wav, 'Stimmprobe.wav', true);
   };
   cancelRecord.onclick = stop;
   importButton.onclick = () => fileInput.click();
   fileInput.onchange = () => {
     const file = fileInput.files[0];
     fileInput.value = '';
-    uploadProfile(file);
+    if (file) saveLocalDraft(file, file.name);
   };
+  element('voiceDraftListen').onclick = listenToDraft;
+  element('voiceDraftStop').onclick = () => stopDraftPlayback('Wiedergabe beendet.');
+  element('voiceDraftDelete').onclick = () => {
+    if (!draft || !confirm('Lokal gespeicherte Stimmprobe aus diesem Browser löschen?')) return;
+    void runOperation(draftStatus, async () => {
+      ++draftRevision;
+      let storageError;
+      try { await clearVoiceDraft(); }
+      catch (error) {
+        if (!draft.ephemeral) throw error;
+        storageError = error;
+      }
+      draft = undefined;
+      consent.checked = false;
+      writeStatus(draftStatus, storageError ? 'Stimmprobe dieser Sitzung gelöscht. ' + storageError.message
+        : 'Lokale Stimmprobe gelöscht.', Boolean(storageError));
+    });
+  };
+  uploadButton.onclick = () => uploadProfile(draft?.blob);
   deleteProfile.onclick = () => {
-    if (!service || !profile || !confirm('Gespeichertes Stimmprofil von diesem Sprachdienst löschen?')) return;
+    if (directMode() || !service || !profile || !confirm('Gespeichertes Stimmprofil von diesem Sprachdienst löschen?')) return;
     stopSolo();
     void runOperation(profileStatus, async signal => {
       const result = await callService(service, '/profile', {method: 'DELETE', signal});
@@ -930,14 +1367,20 @@ export function initVoiceConversation({
   dialog.addEventListener('close', () => {
     endSession(session, session?.kind === 'profile' ? 'Aufnahme verworfen.' : 'Sprachgespräch beendet.');
     operation?.abort();
+    cancelCloudProbe();
+    testingVoice?.abort();
+    stopDraftPlayback();
     token.value = '';
   });
   document.addEventListener('visibilitychange', () => {
     if (document.hidden && session) endSession(session, session.kind === 'profile' ? 'Aufnahme verworfen.' : 'Sprachgespräch pausiert.');
   });
-  window.addEventListener('pagehide', () => { stop(); operation?.abort(); });
+  window.addEventListener('pagehide', () => { stop(); operation?.abort(); cancelCloudProbe(); });
   refreshControls();
-  return {open, start: () => startCapture('conversation'), stop, speak, transcribe, ready: outputReady,
-    connected: () => Boolean(service), transcriptionReady: () => Boolean(service && sttReady),
+  void restoreDraft();
+  return {open, start: () => startCapture('conversation'), stop, speak, transcribe, refreshCloudAccess,
+    ready: () => { refreshCloudAccess(); return outputReady(); },
+    connected: () => { refreshCloudAccess(); return Boolean(directMode() ? cloudHealth : service); },
+    transcriptionReady: () => { refreshCloudAccess(); return transcriptionReady(); },
     listening: () => session?.kind === 'conversation'};
 }

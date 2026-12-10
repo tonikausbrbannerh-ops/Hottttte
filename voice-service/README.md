@@ -2,6 +2,8 @@
 
 Der optionale Sprachdienst läuft auf deinem eigenen Rechner. Er erkennt deutsch gesprochene Audiodateien mit Faster Whisper Small auf der CPU. Mit Chatterbox Multilingual kann er aus einer von dir hochgeladenen Aufnahme deiner eigenen Stimme deutschsprachiges Audio erzeugen. Das Browser-Gerät darf ein anderes Gerät sein. Die Erkennung und Synthese laufen auf dem Sprachcomputer.
 
+Diese Anleitung gilt für **Privater Sprachdienst**. Unter **Direkt über Chat-Worker (Cloudflare)** stehen zusätzlich Groq-Transkription und ein eigener HeyGen-Klon über die vorhandene Worker-Verbindung zur Verfügung. [Direkte Sprachdienste](../README.md#direkte-sprachdienste-im-cloudflare-chat-worker)
+
 ## Installieren
 
 Verwende Python 3.11 oder 3.12 und FFmpeg 6.1 oder neuer mit Unterstützung für das `fd`-Protokoll. Starte die Befehle im HotteAI-Ordner.
@@ -38,7 +40,7 @@ Starte HotteAI auf demselben Rechner und verwende `http://127.0.0.1:8765` als Di
 
 Ein iPhone erreicht über `127.0.0.1` nur das iPhone selbst. Richte auf deinem eigenen Rechner eine für das iPhone erreichbare HTTPS-Adresse mit gültigem Zertifikat ein und trage diese in HotteAI ein. Ein eigener HTTPS-Reverse-Proxy kann den Dienst weiterhin über `127.0.0.1:8765` ansprechen. Setze den an den Dienst weitergereichten `Host` auf `127.0.0.1:8765` und erlaube für die erste Synthese mindestens vier Minuten Antwortzeit. Alternativ unterstützt der Dienst mit `--bind`, `--tls-cert`, `--tls-key` und `--host-header` eine direkte TLS-Verbindung. `--host-header` legt den exakten Host der Dienstadresse fest. Beschränke den Zugang auf dein eigenes Netz oder VPN.
 
-In HotteAI 4.3.1 verbindet **Sprachgespräch** den privaten Dienst für die laufende Seite. Danach kannst du **Programmieren → Lokales Projekt → Programmierchat** öffnen und **Diktieren** wählen. Nach dem Beenden der Aufnahme erscheint der erkannte Text im Auftragsfeld. Du kannst ihn bearbeiten und selbst absenden. Für das Diktat genügt das installierte lokale Spracherkennungsmodell.
+Über **Sprachgespräch** verbindest du den privaten Dienst für die laufende Seite. Danach kannst du **Programmieren → Lokales Projekt → Programmierchat** öffnen und **Diktieren** wählen. Nach dem Beenden der Aufnahme erscheint der erkannte Text im Auftragsfeld. Du kannst ihn bearbeiten und selbst absenden. Für das Diktat genügt das installierte lokale Spracherkennungsmodell.
 
 ## Aufnahmen und Löschung
 

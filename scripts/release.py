@@ -18,17 +18,17 @@ PAGE_FILES = (
     'neural-speech.js', 'neural-speech-worker.js',
     'project-archive.js', 'local-project.js',
     'local-agent.js', 'local-agent-panel.js', 'attachments.js', 'document-readers.js',
-    'voice-conversation.js', 'voice-conversation.css', 'voice-capture-worklet.js',
+    'voice-conversation.js', 'voice-conversation.css', 'voice-capture-worklet.js', 'voice-profile-store.js',
     'speech-samples/thorsten.mp3', 'speech-samples/mls.mp3', 'speech-samples/README.md',
 )
 SOURCE_FILES = (
     '.gitignore', 'README.md', 'INSTALLATION-IPHONE.md', 'CHANGELOG.md', 'LIMITS.md', 'TEST-REPORT.md',
     'package.json', 'package-lock.json',
-    'worker.js', 'dev-worker.js', 'checkpoint.js', 'provider.js', 'wrangler.json',
+    'worker.js', 'voice-heygen.js', 'voice-groq.js', 'dev-worker.js', 'checkpoint.js', 'provider.js', 'wrangler.json',
     'wrangler.dev.json', 'scripts/release.py',
     '.github/workflows/hotteai-dev-tests.yml',
     '.github/hotteai-test/Dockerfile', '.github/hotteai-test/requirements.txt',
-    '.github/hotteai-test/run-isolated.sh', '.github/hotteai-test/verify-node.mjs',
+    '.github/hotteai-test/run-isolated.sh', '.github/hotteai-test/verify-node.mjs', '.github/hotteai-test/verify-release.mjs',
     'voice-service/.gitignore', 'voice-service/README.md', 'voice-service/service.py', 'voice-service/engines.py',
     'voice-service/heygen.py', 'voice-service/requirements.txt', 'voice-service/requirements-clone.txt',
     'voice-service/test_service.py', 'voice-service/test_engines.py', 'voice-service/test_heygen.py',
@@ -37,6 +37,7 @@ SOURCE_FILES = (
 
 
 def pages():
+    release_version()
     destination = DIST / 'pages'
     DIST.mkdir(exist_ok=True)
     with TemporaryDirectory(prefix='.pages-', dir=DIST) as staging:
@@ -69,6 +70,10 @@ def release_version():
         source = (ROOT / path).read_text(encoding='utf-8')
         if re.findall(pattern, source, flags=re.MULTILINE) != [version]:
             raise SystemExit(f'{path} nennt eine andere Release-Version als package.json ({version}).')
+    page_build = re.findall(r'<meta name="hotteai-build" content="([a-z0-9-]+)">', (ROOT / 'index.html').read_text(encoding='utf-8'))
+    worker_build = re.findall(r"^const shellRevision = '([a-z0-9-]+)';$", (ROOT / 'sw.js').read_text(encoding='utf-8'), flags=re.MULTILINE)
+    if len(page_build) != 1 or page_build != worker_build:
+        raise SystemExit('index.html und sw.js nennen verschiedene Build-Stände.')
     return version
 
 
