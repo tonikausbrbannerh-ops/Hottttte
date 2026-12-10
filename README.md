@@ -1,4 +1,4 @@
-# HotteAI 4.2.0 · Self-Development Edition
+# HotteAI 4.3.1 · Self-Development Edition
 
 HotteAI ist eine deutschsprachige Web-App für GitHub Pages. Chats, Projekte, Einstellungen und Gedächtnis liegen im Browser. Der Cloud-Modus nutzt einen geschützten Cloudflare Worker. Im Gerätemodus läuft die Text-KI direkt im Browser.
 
@@ -14,19 +14,21 @@ Die App kennt bereits die Adresse des produktiven Workers. Bestehende Benutzer �
 
 Auf einem neuen Gerät öffnest du **Einstellungen & Modelle**, gibst einmalig den privaten HotteAI-Zugangscode ein und tippst auf **Cloud verbinden**. Wenn du einen eigenen Worker verwendest, findest du das Adressfeld unter **Eigene Worker-Adresse**. Im Gerätemodus brauchst du keinen Cloud-Zugang.
 
+Auf dem iPhone öffnest du die HTTPS-Adresse der App in Safari und wählst über das Teilen-Menü **Zum Home-Bildschirm**. Bei einem Update verwende dieselbe Website-Adresse. Öffne die installierte App online, damit sie den neuen Stand laden kann. App-Daten gehören zur jeweiligen Origin aus Protokoll, Hostname und Port.
+
 [HotteAI öffnen](https://tonikausbrbannerh-ops.github.io/Hottttte/)
 
 ## Bestehende Installation aktualisieren
 
-1. Veröffentliche den vollständigen Inhalt von `dist/pages/` am bestehenden GitHub-Pages-Pfad. Bei der Veröffentlichung direkt aus dem Repository liegen die App-Dateien im Stammverzeichnis. Behalte Unterordner und Pfade bei, insbesondere `speech-samples/thorsten.mp3` und `speech-samples/mls.mp3`. Beide Dateien gehören zum Offline-Paket. Wenn sie bei einem früheren Upload ausgelassen wurden, ergänzt die vollständige Veröffentlichung die Hörproben. Der Service Worker lädt die neue Version beim nächsten Online-Besuch. Öffne die App anschließend erneut, falls noch die vorherige Version angezeigt wird. Im Kopfbereich sollte **HotteAI 4.2.0** stehen.
+1. Veröffentliche den vollständigen Inhalt von `dist/pages/` am bestehenden GitHub-Pages-Pfad. Bei der Veröffentlichung direkt aus dem Repository liegen die App-Dateien im Stammverzeichnis. Behalte Unterordner und Pfade bei, insbesondere `speech-samples/thorsten.mp3` und `speech-samples/mls.mp3`. Beide Dateien gehören zum Offline-Paket. Wenn sie bei einem früheren Upload ausgelassen wurden, ergänzt die vollständige Veröffentlichung die Hörproben. Der Service Worker lädt die neue Version beim nächsten Online-Besuch. Öffne die App anschließend erneut, falls noch die vorherige Version angezeigt wird. Im Kopfbereich sollte **HotteAI 4.3.1** stehen.
 2. Lass den mit GitHub verbundenen Cloudflare Worker aus demselben freigegebenen Commit bauen. Für eine manuelle Veröffentlichung bündelt `npx wrangler deploy --config wrangler.json` die Module für `hotteai-05d1`. `keep_vars` erhält die vorhandenen Dashboard-Variablen. Verwende `APP_TOKEN`, Anbieter-Secrets und den bisherigen erlaubten Ursprung weiter.
-3. Der Verbindungstest unter **Einstellungen & Modelle** zeigt **Server 4.2.0** an, sobald die neue Chat-Version aktiv ist. Lokale Projekte kannst du sofort im Programmierbereich öffnen. Für die GitHub-Entwicklung richtest du den separaten Entwicklungs-Worker ein.
+3. Unter **Einstellungen & Modelle → Versionen** siehst du die App-Version und den Stand des verbundenen Chat-Workers. Wähle **Versionen prüfen**, um beide Stände zu prüfen. Nach dem vollständigen Laden eines Updates erscheint **App aktualisieren**. Sobald der Chat-Worker dieses Releases aktiv ist, zeigt der Verbindungstest **Server 4.3.1** an. Für die GitHub-Entwicklung richtest du den separaten Entwicklungs-Worker ein.
 
-Chat-Backups enthalten Chats und Gedächtnis. Die Anbieter-Schlüssel bleiben im Worker. Der private Zugangscode wird separat vom Chat-Backup gespeichert. Backups gehören in einen privaten Speicher.
+JSON-Chat-Backups bis 50 MiB enthalten Chats, Gedächtnis und die gespeicherten Dokumenttexte. Lade Originaldateien bei Bedarf einzeln im jeweiligen Chat herunter. Die Anbieter-Schlüssel bleiben im Worker. Der private Zugangscode wird separat vom Chat-Backup gespeichert. Backups gehören in einen privaten Speicher.
 
 ## Release installieren und bauen
 
-Das ZIP enthält den Quellcode, die Tests, die gesperrte npm-Abhängigkeitsliste, den fertigen Pages-Ordner und die gebündelten Worker-Module. Für eine statische Installation kannst du `dist/pages/` direkt über HTTPS oder zum lokalen Test unter `localhost` bereitstellen. Auf dem Zielsystem werden Node.js ab 22.12, npm und Python ab 3.10 für Builds und Tests benötigt. `npm ci` bezieht die exakten Plattformpakete aus der npm-Registry. Cloudflare und GitHub benötigen eigene Konten und Zugangsdaten. Das optionale Gerätemodell wird wie bisher separat installiert.
+Das ZIP enthält den Quellcode, die Tests, die gesperrte npm-Abhängigkeitsliste, den fertigen Pages-Ordner, die gebündelten Worker-Module und zwei optionale selbst gehostete Dienste. Für eine statische Installation kannst du `dist/pages/` direkt über HTTPS oder zum lokalen Test unter `localhost` bereitstellen. Auf dem Zielsystem werden Node.js ab 22.12, npm und Python ab 3.10 für Builds und Tests benötigt. `npm ci` bezieht die exakten Plattformpakete aus der npm-Registry. Cloudflare und GitHub benötigen eigene Konten und Zugangsdaten. Das optionale Gerätemodell wird wie bisher separat installiert. [Änderungen](CHANGELOG.md) · [Prüfbericht](TEST-REPORT.md) · [Grenzen und Voraussetzungen](LIMITS.md)
 
 ```sh
 npm ci
@@ -34,11 +36,25 @@ npm test
 npm run release
 ```
 
-`npm run build` legt die gebündelten Worker unter `dist/worker/` ab und führt ausschließlich Wrangler-Probeläufe aus. `npm run release` erzeugt `dist/HotteAI-4.2.0.zip`. Für die lokale Vorschau startet `npm start` den Pages-Ordner auf Port 3000. `npm run dev:chat` startet den Chat-Worker auf Port 8787 und `npm run dev` den Entwicklungs-Worker auf Port 8788.
+`npm run build` legt die gebündelten Worker unter `dist/worker/` ab und führt ausschließlich Wrangler-Probeläufe aus. `npm run release` erzeugt `dist/HotteAI-4.3.1.zip`. Für die lokale Vorschau startet `npm start` den Pages-Ordner auf Port 3000. `npm run dev:chat` startet den Chat-Worker auf Port 8787 und `npm run dev` den Entwicklungs-Worker auf Port 8788.
+
+Die Anleitung für das iPhone führt vom Entpacken über Working Copy und den GitHub-Pull-Request bis zur manuellen Freigabe und den zwei Cloudflare-Builds. [Installation vom iPhone](INSTALLATION-IPHONE.md)
+
+## Sprachgespräch und eigene Stimme
+
+Öffne **Sprachgespräch** am Eingabefeld. Gib unter **Adresse des Sprachdienstes** und **Zugangscode des Sprachdienstes** die Daten deines eigenen Sprachdienstes ein und wähle **Sprachdienst verbinden**. Im Profil **Eigene Stimme** bestätigst du deine Berechtigung und hinterlegst eine kurze Aufnahme deiner eigenen Stimme. Der Dienst erzeugt eine synthetische Stimme aus der Referenz.
+
+Über **Gespräch starten** erlaubst du die Mikrofonnutzung. HotteAI erfasst zusammenhängende Sprechabschnitte, lässt sie transkribieren und spielt Chatantworten des aktiven Gesprächs in der synthetischen Stimme ab. **Antwort unterbrechen** bleibt auch dann verfügbar, wenn der Browser die Echounterdrückung nicht bestätigt. **Gespräch beenden** stoppt die Sitzung. Systemstimmen, Piper und deren eigenständige Hörproben findest du über **Einstellungen & Modelle → Vorlesen**.
+
+Für eine lokale Installation des optionalen Sprachdienstes brauchst du Python 3.11 oder 3.12 und FFmpeg ab 6.1. Die Transkription benötigt ein eigenes Modell mit rund 486 MB. Für die eigene Stimme installierst du zusätzlich das Modell mit rund 3,21 GB und dessen Abhängigkeiten. Die Anleitung beschreibt die Installation, das private Datenverzeichnis und die Dienstvariablen. Auf einem iPhone braucht der Browser einen erreichbaren HTTPS-Endpunkt. [Sprachdienst installieren](voice-service/README.md)
+
+Unter **Antwortstimme** ist der kostenlose lokale Dienst voreingestellt. Auf Wunsch kannst du dort deinen vorhandenen privaten HeyGen-Klon auswählen. HeyGen streamt Audioabschnitte. Mikrofonerkennung und die Stimmprobe des lokalen Profils bleiben beim verbundenen Sprachdienst. HeyGen-Schlüssel und Voice-ID werden auf dem Server eingerichtet. Eine kostenpflichtige Route erfordert eine ausdrückliche Freigabe im Dienst und eine Bestätigung in der App. [HeyGen einrichten](voice-service/README.md#optional-vorhandene-heygen-stimme-verbinden)
 
 ## Ganzes Softwareprojekt öffnen
 
 Wähle **Programmieren → Lokales Projekt → Ordner öffnen**, um ein Projekt mitsamt Unterordnern zu übernehmen. Wähle dafür den gemeinsamen Projektordner, der beispielsweise alle 60 Unterordner enthält. Auf dem iPhone kannst du den Projektordner in der App **Dateien** gedrückt halten, **Komprimieren** wählen und die erzeugte Datei über **Projekt-ZIP öffnen** in HotteAI auswählen.
+
+Der Programmierbereich nutzt die volle Ansicht. Über **Dateien** blendest du den Projektbaum ein oder aus. Auf schmalen Bildschirmen wechselst du zwischen **Code-Editor** und **Programmierchat**.
 
 HotteAI übernimmt die Projektdateien mit ihren relativen Pfaden und speichert sie im Browserprofil. Der Dateibaum zeigt auch leere Ordner, wenn sie im ZIP als eigene Einträge enthalten sind. Öffne UTF-8-Textdateien bis 1 MiB im Editor. Du kannst nach Dateinamen oder im Quelltext suchen. Die Quelltextsuche liest bis zu 20 MiB der geeigneten Dateien. Mit **Projekt-ZIP exportieren** lädst du den bearbeiteten Stand herunter.
 
@@ -46,17 +62,27 @@ Beim nächsten Besuch findest du den Stand unter **Gespeicherte Projekte**. Die 
 
 Ein Import unterstützt bis zu 20.000 Datei- und Ordnereinträge, 64 MiB je Datei und insgesamt 512 MiB Dateidaten. ZIP-Dateien dürfen einschließlich Metadaten bis zu 576 MiB groß sein. Das zentrale ZIP-Verzeichnis darf bis zu 64 MiB umfassen. HotteAI öffnet reguläre ZIP32-Dateien mit gespeicherten oder Deflate-komprimierten Einträgen. Dateipfade dürfen bis zu 1.024 UTF-8-Bytes und 64 Ebenen lang sein.
 
+Öffne im lokalen Projekt den **Programmierchat** und gib deinen Auftrag ein. Mit einem verbundenen Sprachdienst kannst du **Diktieren** wählen. Über **Aufnahme beenden** fügst du den erkannten Text als bearbeitbaren Entwurf ein. **Auftrag senden** startet den Auftrag.
+
+HotteAI zeigt den vorgesehenen Projektkontext an. Du bestätigst einmal je Projektauftrag, dass die Projektübersicht und relevante Quelltextauszüge übermittelt werden dürfen. Die App kann lokale Ordner auflisten, nach Begriffen suchen, einzelne Zeilenbereiche lesen und dir bei offenen Entscheidungen eine Rückfrage stellen. Der Modellzugang läuft über den authentifizierten `/code`-Endpunkt eines kompatiblen Chat-Workers ab 4.3.0. Die bestehenden Freigaben für kostenlose Modellanbieter gelten auch hier.
+
+HotteAI speichert den Entwurf als Zwischenstand, prüft die Struktur und zeigt den Vergleich. Mit **Änderungen übernehmen** schreibst du den geprüften Entwurf ins Projekt. **Letzte Übernahme rückgängig machen** stellt anhand von bis zu fünf Sicherungspunkten frühere Projektstände wieder her. HotteAI prüft den aktuellen Stand der betroffenen Dateien vor dem Zurücksetzen.
+
+Für ausführbare Node-Tests trägst du unter **Isolierter Testdienst** die Adresse und den Zugangscode deines eigenen Testdienstes ein. Die App fragt vor dem ZIP-Transfer nach Freigabe. [Testdienst und Isolation](test-service/README.md)
+
 ## GitHub-Entwicklung einrichten
 
 Der Entwicklungs-Worker verwendet seine eigene Konfiguration `wrangler.dev.json` und sein eigenes Durable Object `DEV_JOBS`. Die Chat-Seite übergibt Chatverläufe, Gedächtnis und Chat-Zugangscode weiterhin nur an die jeweiligen Chat-Funktionen. Entwicklungsaufträge und ausgewählte Repository-Dateien werden an die freigegebenen Coding-Anbieter gesendet. Prüfe deren Bedingungen bevor du private Quellen einbindest. Beim kostenlosen Gemini-Tarif kann Google Anfragen zur Produktverbesserung verwenden. [Gemini API – Preise](https://ai.google.dev/gemini-api/docs/pricing)
 
 1. Richte GitHub Actions im Zielrepository ein. Der Workflow `.github/workflows/hotteai-dev-tests.yml` muss zuerst auf dem geschützten Basisbranch und auf dem Standardbranch vorliegen. Verwende GitHub-gehostete Linux-Runner. Bestätige das kostenlose Actions-Kontingent und deaktiviere Ausgaben darüber hinaus, bevor du `DEV_ACTIONS_FREE_ONLY=true` setzt.
 2. Schütze den Basisbranch `main` mit verpflichtender Pull-Request-Prüfung, aktuellem Branch und dem erforderlichen Status `hotteai/isolated-tests`. Wende die Regeln auf Administratoren und den Entwicklungszugang an. Erlaube automatische Pages- und Worker-Deployments ausschließlich aus freigegebenen Commits des Produktionsbranches. Deaktiviere Vorschau-Deployments der Entwicklungsbranches sowie andere Automatiken, die auf diesen Branches Code mit produktiven Secrets ausführen würden.
-3. Erstelle ein fein abgestuftes GitHub-Token ausschließlich für das konfigurierte Projekt-Repository. Es benötigt **Contents**, **Pull requests**, **Actions** und **Commit statuses** mit Lese- und Schreibzugriff. Lass Workflow- und Admin-Schreibrechte deaktiviert. Hinterlege das Token ausschließlich als Secret `DEV_GITHUB_TOKEN` des Entwicklungs-Workers. `DEV_ACCESS_TOKEN` ist ein unabhängiger langer zufälliger Zugangscode für den Programmierbereich.
+3. Erstelle ein fein abgestuftes GitHub-Token ausschließlich für das konfigurierte Projekt-Repository. Es benötigt **Contents**, **Pull requests**, **Actions** und **Commit statuses** mit Lese- und Schreibzugriff sowie **Metadata** mit Lesezugriff. Lass Workflow- und Admin-Schreibrechte deaktiviert. Hinterlege das Token ausschließlich als Secret `DEV_GITHUB_TOKEN` des Entwicklungs-Workers. `DEV_ACCESS_TOKEN` ist ein unabhängiger langer zufälliger Zugangscode für den Programmierbereich.
 4. Trage die erlaubte Adresse der App als Origin ohne Pfad in `DEV_FRONTEND_ORIGIN` ein. Die vorhandene GitHub-Pages-Origin ist `https://tonikausbrbannerh-ops.github.io`. Für ein eigenes Repository setze `DEV_GITHUB_REPO=OWNER/REPO` und `DEV_BASE_BRANCH` auf den geschützten Basisbranch. Für lokale Tests nutze eine getrennte Konfiguration mit `http://localhost:3000` und einem Testrepository.
 5. Richte mindestens einen freigegebenen Coding-Anbieter ein. Veröffentliche den Entwicklungs-Worker. Öffne **Programmieren → GitHub**, trage die Adresse unter **Entwicklungs-Worker** und das separate Kennwort unter **Entwicklungs-Zugangscode** ein und wähle **Verbinden**. Das Fenster zeigt das konfigurierte Repository und den Basisbranch. Mit **GitHub-Zugang prüfen** liest der Worker eine Referenz des Basisbranches. Die App merkt sich die Adresse. Der Code bleibt bis zum Neuladen oder Trennen im Arbeitsspeicher der Seite.
 
 Melde dich für diese einmalige Einrichtung mit `npx wrangler login` an. Freigaben und andere öffentliche Variablen kannst du unter `vars` in `wrangler.dev.json` oder in den Cloudflare-Einstellungen des Entwicklungs-Workers setzen. Ein neuer Entwicklungs-Worker kann nach `npm run deploy:dev` seine Secrets erhalten. Ohne die Secrets und Freigaben bleiben Entwicklung und Tests gesperrt.
+
+Für den bestehenden Entwicklungs-Worker gehört `https://tonikausbrbannerh-ops.github.io` ohne abschließenden Schrägstrich in `DEV_FRONTEND_ORIGIN`. Am 10. Dezember 2026 lieferte seine Live-Instanz für diesen Browser-Origin HTTP 403. Die Prüfung mit einem zusätzlichen Schrägstrich lieferte HTTP 204. Prüfe deshalb den Cloudflare-Wert vor der Verwendung. Für `main` muss außerdem der erforderliche Statuscheck `hotteai/isolated-tests` eingerichtet sein. [Live-Prüfung und Zustand](TEST-REPORT.md)
 
 ```sh
 npm run deploy:dev
@@ -88,7 +114,7 @@ Ein Administrator prüft Änderungen am Entwicklungs-Worker, an der Worker-Konfi
 
 ## Vorlesen mit Hotte
 
-Öffne **Einstellungen & Modelle → Vorlesen**. **Hotte** liest mit berlinisch-märkischen Formulierungen. **Standard** liest Hochdeutsch. Mit **Tonhöhe**, **Sprechgeschwindigkeit**, **Dialektstärke** und **Lautstärke** kannst du die Sprechweise einstellen. Deine Einstellungen werden im Browserprofil gespeichert. Wähle eine **Hörprobe**, tippe auf **Hörprobe abspielen** und beende sie bei Bedarf über **Vorlesen stoppen**. Im Chat startet **Vorlesen** die Sprachausgabe der gewählten Antwort.
+Im Chat liest **Vorlesen** die gewählte Antwort mit dem Profil **Eigene Stimme** vor. Unter **Einstellungen & Modelle → Vorlesen** legst du fest, ob Hotte dazu berlinisch-märkische Formulierungen oder Hochdeutsch verwendet. Dort findest du auch die bisherigen Stimmvergleiche und die Einstellungen für Tonhöhe, Sprechgeschwindigkeit und Lautstärke der Vergleichsstimmen. Deine Einstellungen werden im Browserprofil gespeichert. Wähle eine **Hörprobe**, tippe auf **Hörprobe abspielen** und beende sie bei Bedarf über **Vorlesen stoppen**.
 
 Unter **Sprachsystem → Systemstimmen** zeigt HotteAI bekannte männliche deutsche Stimmen des Browsers an. Die Automatik wählt eine lokale Stimme. Im Cloud-Modus kannst du eine als **Online** gekennzeichnete Systemstimme ausdrücklich auswählen. Klangfarbe und verfügbare Auswahl hängen vom Betriebssystem und Browser ab.
 
@@ -129,13 +155,18 @@ Bei einer Unterbrechung speichert die App bereits übertragene Rechen- und Reche
 
 Die optionale Web-Recherche nutzt standardmäßig Wikipedia. Wenn die eigens freigegebene allgemeine Websuche ausfällt, versucht HotteAI, vorhandene Suchergebnisse und die freigegebenen Ersatzrouten zu nutzen. Quellen und Rechercheumfang stehen im Antwortbereich.
 
-## Rechner, Gedächtnis und Dateien
+## Rechner, Gedächtnis und Export
 
 - **Rechnen** öffnet den lokalen Rechner. Für mehrere exakte Ausdrücke im Worker `!rechnen 1/3; sqrt(2); 2^10` eingeben. `!finanz` verwendet neun durch Semikolon getrennte Werte in dieser Reihenfolge: Mitarbeiter, Wochenstunden, Bruttostundenlohn, Arbeitgebernebenkosten in Prozent, abrechenbarer Anteil in Prozent, Kundenpreis je Stunde, monatliche Fixkosten, monatliche Fahrtkosten und Wochen pro Jahr. Der Worker gibt ausgeführte Berechnungen separat aus. Bei einer offenen Textaufgabe bleiben die Wahl der Formel und die Annahmen prüfbedürftig.
 - **Gedächtnis** speichert manuell hinterlegte Fakten im Browser. Die optionale Übernahme früherer Gespräche sucht innerhalb desselben Projekts und übermittelt kurze relevante Auszüge. **Browserspeicher schützen** bittet den Browser, die Daten vor automatischer Bereinigung zu schützen. Browserprofil und Website-Adresse bestimmen weiterhin, wo die Daten liegen.
-- Dokumente lassen sich als Textdatei, PDF mit Textschicht, DOCX oder XLSX anhängen. Die App liest DOCX-Absätze und Tabellen sowie gespeicherte Zellwerte aus bis zu zwölf XLSX-Tabellenblättern.
 - Beim Senden eines Bildes im Cloud-Modus fragt die App nach Freigabe und sendet das verkleinerte Bild und die Frage an Gemini. Das Bild bleibt aus dem gespeicherten Chat und dem Backup ausgeschlossen.
-- Die Antwortaktionen erzeugen `.docx` für Word und `.xlsx` aus Antworttabellen. **PDF / Drucken** öffnet die Druckansicht, in der der Browser als PDF speichern kann. PDF-Analyse verarbeitet vorhandenen Text und benötigt PDF.js. Scans ohne Textschicht benötigen OCR.
+- Die Antwortaktionen erzeugen `.docx` für Word und `.xlsx` aus Antworttabellen. **PDF / Drucken** öffnet die Druckansicht, in der der Browser als PDF speichern kann.
+
+## Dateien im Chat
+
+Über **Datei** kannst du je Nachricht bis zu 20 Text-, PDF-, DOCX- oder XLSX-Dateien mit jeweils bis zu 20 MiB anhängen. HotteAI bewahrt das Original und den vollständig extrahierten Text im lokalen Browserprofil auf. Für die Antwort wählt die App passende Textauszüge. Im Cloud-Modus gehen diese zusammen mit der Nachricht an die dafür eingerichteten Anbieter.
+
+Eine Transkription von Audiodateien wie WAV, MP3 oder M4A kann der verbundene Sprachdienst mit bis zu 6 MiB und 90 Sekunden je Datei übernehmen. HotteAI fragt vor der Übermittlung nach Freigabe. Dafür genügt der Zugang zum Sprachdienst. [Datei- und Audiogrenzen](LIMITS.md)
 
 ## Automatisierte Tests
 
@@ -148,6 +179,9 @@ python3 -m venv .venv
 python3 -m pip install -r tests/requirements.txt
 python3 -m playwright install chromium
 npm run test:browser
+python3 -B tests/voice-conversation-browser.py
 ```
 
 Die Browser-Tests verwenden auch ein bereits installiertes Chromium aus dem Programmpfad oder aus `HOTTEAI_TEST_CHROMIUM`. Eine fehlende Chromium-Systembibliothek kann mit der jeweiligen Betriebssystem-Paketverwaltung installiert werden.
+
+Die getrennten Prüfungen der optionalen Dienste stehen in ihren Anleitungen. Der lokale Testdienst kann unter Docker mit echten Node-Testprozessen geprüft werden. Die Protokolltests des Sprachdienstes verwenden Modell-Testadapter. [Testdienst](test-service/README.md) · [Sprachdienst](voice-service/README.md)

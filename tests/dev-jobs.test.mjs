@@ -270,6 +270,43 @@ test('development API enforces a separate bearer and exact origin before reachin
   assert.equal(forwarded, 1);
 });
 
+test('developer CORS accepts a canonical browser origin when the configured URL has a trailing slash', async () => {
+  const pages = 'https://tonikausbrbannerh-ops.github.io';
+  const preflight = from => request(root, {method: 'OPTIONS', accessToken: null, from});
+  for (const value of [undefined, pages, ` ${pages}/ `]) {
+    const response = await worker.fetch(preflight(pages), {DEV_FRONTEND_ORIGIN: value});
+    assert.equal(response.status, 204);
+    assert.equal(response.headers.get('Access-Control-Allow-Origin'), pages);
+  }
+  for (const from of [pages + '/', `${pages}.example`, 'null', null]) {
+    const response = await worker.fetch(preflight(from), {DEV_FRONTEND_ORIGIN: pages + '/'});
+    assert.equal(response.status, 403);
+    assert.equal(response.headers.get('Access-Control-Allow-Origin'), null);
+  }
+  const local = 'http://localhost:3000';
+  assert.equal((await worker.fetch(preflight(local), {DEV_FRONTEND_ORIGIN: local + '/'})).status, 204);
+  assert.equal((await worker.fetch(preflight(pages), {DEV_FRONTEND_ORIGIN: local})).status, 403);
+});
+
+test('developer CORS fails closed on malformed configuration and reports missing bindings after authorization', async () => {
+  const preflight = request(root, {method: 'OPTIONS', accessToken: null});
+  for (const value of ['*', 'http://public.example', origin + '/Hottttte/', origin + '/.', origin + '?', origin + '#', 'https://account:secret@hotteai-test.example', origin + ', https://elsewhere.example']) {
+    const response = await worker.fetch(preflight, {DEV_FRONTEND_ORIGIN: value});
+    assert.equal(response.status, 503);
+    assert.equal(response.headers.get('Access-Control-Allow-Origin'), null);
+    assert.match((await response.json()).error, /DEV_FRONTEND_ORIGIN/);
+  }
+  const info = await worker.fetch(request(root), {DEV_FRONTEND_ORIGIN: origin});
+  assert.equal(info.status, 503);
+  assert.equal(info.headers.get('Access-Control-Allow-Origin'), origin);
+  assert.match((await info.json()).error, /DEV_ACCESS_TOKEN/);
+  const env = {DEV_FRONTEND_ORIGIN: origin, DEV_ACCESS_TOKEN: token};
+  assert.equal((await worker.fetch(request(root, {accessToken: null}), env)).status, 401);
+  const missing = await worker.fetch(request(root), env);
+  assert.equal(missing.status, 503);
+  assert.match((await missing.json()).error, /DEV_JOBS/);
+});
+
 test('repository metadata is offline and explicit verification only reads the configured GitHub ref', async ({mock}) => {
   const repository = {name: 'account/project', url: 'https://github.com/account/project', branch: 'release/stable', configured: true};
   const head = sha(123);
@@ -328,6 +365,50 @@ test('repository verification distinguishes a missing secret from a GitHub refus
     assert.equal(error.includes(token), false);
   }
   assert.equal(upstream.mock.callCount(), 3);
+});
+
+test('authorized setup diagnostics distinguish branch protection from a required isolation check without writes', async ({mock}) => {
+  const repository = {name: 'account/project', url: 'https://github.com/account/project', branch: 'main', configured: true, sha: sha(123)};
+  const paths = [];
+  let rules = [];
+  let canReadRules = true;
+  mock.method(globalThis, 'fetch', async (url, options) => {
+    const path = new URL(url).pathname.replace('/repos/account/project', '');
+    paths.push(path);
+    assert.equal(options.method, 'GET');
+    assert.equal(options.headers.Authorization, `Bearer ${githubToken}`);
+    if (path === '/git/ref/heads/main') return Response.json({object: {sha: repository.sha}});
+    if (path === '/branches/main') return Response.json({protected: true, protection: {required_status_checks: {contexts: [], checks: []}}});
+    if (path === '/rules/branches/main') return canReadRules ? Response.json(rules) : Response.json({error: githubToken}, {status: 403});
+    if (path === '/actions/workflows/hotteai-dev-tests.yml') return Response.json({path: '.github/workflows/hotteai-dev-tests.yml', state: 'active'});
+    assert.fail(`Unexpected GitHub request: ${path}`);
+  });
+  const storage = new MemoryStorage();
+  const env = {
+    DEV_ACCESS_TOKEN: token, DEV_GITHUB_TOKEN: githubToken, DEV_FRONTEND_ORIGIN: origin,
+    DEV_GITHUB_REPO: repository.name, DEV_ACTIONS_FREE_ONLY: 'true',
+    DEV_JOBS: {idFromName: name => name, get: () => jobs}
+  };
+  const jobs = new DevelopmentJobs({storage}, env);
+  const path = root + '/diagnostics';
+  assert.equal((await worker.fetch(request(path, {accessToken: null}), env)).status, 401);
+  assert.equal((await worker.fetch(request(path, {body: {}}), env)).status, 405);
+  assert.deepEqual(paths, []);
+
+  const missing = await worker.fetch(request(path), env);
+  assert.equal(missing.status, 200);
+  assert.deepEqual(await missing.json(), {worker: {access: 'verified', persistence: 'ready'}, repository, github: {
+    read: 'readable', freeActions: true, workflow: 'active', branch: 'protected', requiredTestStatus: 'missing'
+  }});
+  assert.equal(paths.length, 4);
+  rules = [{type: 'required_status_checks', parameters: {required_status_checks: [{context: 'hotteai/isolated-tests'}]}}];
+  const required = await worker.fetch(request(path), env);
+  assert.equal((await required.json()).github.requiredTestStatus, 'required');
+  canReadRules = false;
+  const unavailable = await worker.fetch(request(path), env);
+  assert.equal((await unavailable.json()).github.requiredTestStatus, 'unverified');
+  assert.equal(storage.values.size, 0);
+  assert.equal(storage.alarmAt, null);
 });
 
 test('a stopped job persists across object restart and can only open a PR after the candidate passes', async () => {

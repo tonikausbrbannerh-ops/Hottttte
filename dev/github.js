@@ -1,6 +1,7 @@
 const API = 'https://api.github.com';
 const WORKFLOW = 'hotteai-dev-tests.yml';
 const WORKFLOW_PATH = `.github/workflows/${WORKFLOW}`;
+const TEST_STATUS = 'hotteai/isolated-tests';
 const DEV_BRANCH = /^hotteai-dev\/[a-z\d][a-z\d-]{0,79}$/i;
 const SHA = /^[a-f\d]{40}$/;
 const NONCE = /^[a-f\d-]{16,64}$/;
@@ -150,6 +151,48 @@ export class GitHub {
       throw new GitHubError('GitHub lieferte eine ungültige Revision für den Basisbranch.', 502);
     }
     return { ...this.repository(), sha };
+  }
+
+  async diagnostics() {
+    const repository = this.repository();
+    const github = {
+      read: 'unconfigured', freeActions: this.freeActions, workflow: 'unverified',
+      branch: 'unverified', requiredTestStatus: 'unverified'
+    };
+    if (!repository.configured) return { repository, github };
+
+    const branchName = encodeURIComponent(this.baseBranch);
+    const [head, branchResult, rulesResult, workflowResult] = await Promise.allSettled([
+      this.verifyRepository(),
+      this.request(`/branches/${branchName}`),
+      this.request(`/rules/branches/${branchName}`),
+      this.request(`/actions/workflows/${WORKFLOW}`)
+    ]);
+    if (head.status === 'rejected') {
+      github.read = 'error';
+      github.error = head.reason instanceof GitHubError ? head.reason.message : 'GitHub konnte nicht geprüft werden.';
+      return { repository, github };
+    }
+    github.read = 'readable';
+    const branch = branchResult.value;
+    if (typeof branch?.protected === 'boolean') github.branch = branch.protected ? 'protected' : 'unprotected';
+    const classic = branch?.protection?.required_status_checks;
+    const contexts = Array.isArray(classic?.contexts) ? classic.contexts : [];
+    const checks = Array.isArray(classic?.checks) ? classic.checks : [];
+    const classicKnown = branch?.protected === false || Array.isArray(classic?.contexts) || Array.isArray(classic?.checks);
+    const rules = Array.isArray(rulesResult.value) ? rulesResult.value : null;
+    const ruleChecks = rules?.filter(rule => rule?.type === 'required_status_checks')
+      .flatMap(rule => rule.parameters?.required_status_checks ?? []) ?? [];
+    if (contexts.includes(TEST_STATUS) || [...checks, ...ruleChecks].some(check => check?.context === TEST_STATUS)) {
+      github.requiredTestStatus = 'required';
+    } else if (classicKnown && rules) {
+      github.requiredTestStatus = 'missing';
+    }
+    const workflow = workflowResult.value;
+    if (workflow?.path === WORKFLOW_PATH && typeof workflow.state === 'string') {
+      github.workflow = workflow.state === 'active' ? 'active' : 'inactive';
+    }
+    return { repository: head.value, github };
   }
 
   async request(path, { method = 'GET', body, allow = [], accept = 'application/vnd.github+json', raw = false, redirect = 'error' } = {}) {
@@ -394,7 +437,7 @@ export class GitHub {
 
   async writeTestStatus({ sha, status, url }) {
     if (!['pending', 'success', 'failure'].includes(status)) throw new GitHubError('Ungültiger Status der Isolationstests.');
-    const context = 'hotteai/isolated-tests';
+    const context = TEST_STATUS;
     const link = typeof url === 'string' && url.startsWith(`https://github.com/${this.repo}/actions/runs/`) ? url : undefined;
     const current = await this.request(`/commits/${assertSha(sha)}/status?per_page=100`);
     if (current.statuses.some(item => item.context === context && item.state === status && (item.target_url ?? undefined) === link)) return;

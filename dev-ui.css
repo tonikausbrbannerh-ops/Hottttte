@@ -12,25 +12,37 @@
 #devOpen .ui-icon { width: auto; min-width: 1em; font-family: monospace; }
 
 #devDialog {
-  --panel-padding: clamp(1rem, 3vw, 1.65rem);
+  --panel-padding: clamp(.85rem, 2.5vw, 1.65rem);
+  --dev-height: var(--visual-app-height, 100dvh);
   --code-string: #add68a;
   --code-keyword: #cab6ff;
   --code-number: #ffd295;
   --code-comment: #a5b4c0;
   --diff-add: #173c36;
   --diff-remove: #432b33;
-  inline-size: min(74rem, calc(100% - 2rem));
-  max-block-size: min(92dvh, 60rem);
+  position: fixed;
+  inset: var(--visual-app-top, 0px) 0 auto;
+  inline-size: 100%;
+  block-size: var(--dev-height);
+  max-inline-size: none;
+  max-block-size: none;
+  margin: 0;
   padding: 0;
+  overflow: hidden;
   color: var(--text);
-  background: var(--side);
-  border: 1px solid var(--line);
-  border-radius: 1.25rem;
-  box-shadow: var(--shadow);
-  overflow: auto;
-  overscroll-behavior: contain;
-  scroll-padding-block: 4.75rem 1rem;
+  background: var(--bg);
+  border: 0;
 }
+#devDialog[open] { display: flex; flex-direction: column; }
+#devDialog > .dialog-head {
+  position: relative;
+  flex: 0 0 auto;
+  padding-block-start: max(.55rem, env(safe-area-inset-top));
+  padding-block-end: .55rem;
+}
+#devDialog > .dialog-head h2 { font-size: clamp(1.1rem, 3.5vw, 1.38rem); }
+#devWorkspaceVersion { display: block; margin-block-start: .1rem; }
+#devDialog::backdrop { background: var(--bg); }
 body.light #devDialog {
   --code-string: #345b26;
   --code-keyword: #5d3b9e;
@@ -39,25 +51,81 @@ body.light #devDialog {
   --diff-add: #d3efe8;
   --diff-remove: #f5dce2;
 }
-#devDialog::backdrop { background: rgb(4 7 11 / 65%); backdrop-filter: blur(4px); }
+#devDialog .dev-body {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-block-size: 0;
+  padding: 0 0 env(safe-area-inset-bottom);
+  overflow: hidden;
+}
 #devDialog .field { display: grid; gap: .3rem; font-weight: 610; font-size: .9rem; }
-.dev-connect { max-inline-size: 35rem; }
+.dev-topbar, .dev-topbar-group, .dev-panels { display: flex; align-items: center; flex-wrap: wrap; gap: .42rem; }
+.dev-topbar {
+  flex: 0 0 auto;
+  justify-content: space-between;
+  padding: .55rem max(var(--panel-padding), env(safe-area-inset-right)) .55rem max(var(--panel-padding), env(safe-area-inset-left));
+  border-block-end: 1px solid var(--line);
+  background: var(--side);
+}
+.dev-topbar button, .dev-panels button { padding: .34rem .68rem; min-block-size: 2rem; font-size: .84rem; }
+:is(.dev-topbar, .dev-panels) button:is([aria-pressed=true], [aria-expanded=true]) {
+  background: var(--accent-soft);
+  color: var(--accent);
+  border-color: var(--accent);
+}
+.dev-panels { padding-block-end: .65rem; margin-block-end: .6rem; border-block-end: 1px solid var(--line); }
+.dev-connect {
+  flex: 1 1 auto;
+  align-self: stretch;
+  inline-size: min(100%, 38rem);
+  margin-inline: auto;
+  padding: 1.35rem var(--panel-padding);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
 .dev-connect .field { margin-block-end: .8rem; }
 .dev-connect p { margin-block: .6rem 0; overflow-wrap: anywhere; }
-.dev-notice { margin: 0 0 .85rem; padding: .65rem .8rem; background: var(--card); border: 1px solid var(--line); border-radius: .65rem; overflow-wrap: anywhere; }
-.dev-notice.error { color: var(--warn); }
-.dev-workspace { display: grid; grid-template-columns: minmax(12rem, 17rem) minmax(0, 1fr); gap: 1rem; }
-.dev-sidebar, .dev-main { min-width: 0; }
-.dev-sidebar {
-  display: grid;
-  align-content: start;
-  gap: .8rem;
-  padding: .85rem;
+.dev-notice {
+  flex: 0 1 auto;
+  overflow: auto;
+  max-block-size: 7rem;
+  margin: .55rem var(--panel-padding);
+  padding: .55rem .75rem;
   background: var(--card);
   border: 1px solid var(--line);
-  border-radius: .8rem;
+  border-radius: .65rem;
+  overflow-wrap: anywhere;
 }
-.dev-sidebar form button { margin-block-start: .45rem; }
+.dev-notice.error { color: var(--warn); }
+.dev-workspace {
+  position: relative;
+  display: grid;
+  grid-template-columns: clamp(14rem, 19vw, 18rem) minmax(0, 1fr);
+  flex: 1 1 auto;
+  min-inline-size: 0;
+  min-block-size: 0;
+  overflow: hidden;
+}
+.dev-workspace[data-sidebar-open="false"] { grid-template-columns: minmax(0, 1fr); }
+.dev-stage {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-inline-size: 0;
+  min-block-size: 0;
+}
+.dev-stage[data-coding="true"] { grid-template-columns: minmax(0, 1.18fr) minmax(20rem, 1fr); }
+.dev-sidebar, .dev-main, .dev-coding-workspace { min-inline-size: 0; min-block-size: 0; }
+.dev-sidebar, .dev-main, .dev-coding-content { overflow: auto; overscroll-behavior: contain; }
+.dev-files-shade { display: none; }
+.dev-sidebar {
+  display: flex;
+  flex-direction: column;
+  gap: .85rem;
+  padding: .85rem;
+  border-inline-end: 1px solid var(--line);
+  background: var(--side);
+}
 .dev-sidebar-section { display: grid; gap: .75rem; min-width: 0; }
 .dev-sidebar-section p { margin: 0; overflow-wrap: anywhere; }
 #devImportState { display: grid; gap: .4rem; }
@@ -65,36 +133,37 @@ body.light #devDialog {
 #devImportCancel { justify-self: start; }
 #devImportLabel { font-size: .83rem; }
 #devRepositoryVerify, #devRepositorySetup { margin-block-start: .35rem; }
-.dev-sidebar h3, #devJobTitle { margin: 0 0 .4rem; overflow-wrap: anywhere; line-height: 1.3; }
-.dev-sidebar h3 { font-size: .95rem; }
+.dev-sidebar h3, #devJobTitle, .dev-coding-head h3 { margin: 0 0 .4rem; overflow-wrap: anywhere; line-height: 1.3; }
+.dev-sidebar h3, .dev-coding-head h3 { font-size: .95rem; }
 .dev-sidebar-actions { gap: .4rem; }
 .dev-search { display: flex; align-items: end; gap: .4rem; }
 .dev-search > :is(label, input) { flex: 1 1 0; min-width: 0; }
-.dev-search button { margin-block-start: 0 !important; min-height: 38px; }
-#devTree, #devSearchResults { max-block-size: 17rem; margin-block-start: .5rem; overflow: auto; }
+.dev-search button { min-height: 38px; }
+#devTree, #devSearchResults { margin-block-start: .5rem; }
 #devTree details { padding-inline-start: .65rem; }
 #devTree summary { cursor: pointer; color: var(--muted); overflow-wrap: anywhere; }
 #devTree button, #devSearchResults button {
   display: block;
   inline-size: 100%;
-  min-block-size: 1.9rem;
-  padding: .16rem .35rem;
+  min-block-size: 1.95rem;
+  padding: .18rem .35rem;
   text-align: start;
   overflow-wrap: anywhere;
-  font: .78rem/1.35 ui-monospace, SFMono-Regular, Consolas, monospace;
+  font: .8rem/1.35 ui-monospace, SFMono-Regular, Consolas, monospace;
 }
 #devTree button[aria-current=true] { color: var(--accent); background: var(--accent-soft); }
-#devSearchResults { padding: .3rem; border: 1px solid var(--line); border-radius: .55rem; background: var(--bg); }
+#devSearchResults { max-block-size: 12rem; overflow: auto; padding: .3rem; border: 1px solid var(--line); border-radius: .55rem; background: var(--bg); }
 #devSearchResults p { margin: .25rem; }
 .dev-file-status { display: inline-block; margin-inline-start: .4rem; color: var(--accent); }
+.dev-main { padding: clamp(.75rem, 1.5vw, 1.2rem); scroll-padding-block: .75rem; }
+#devJob, #devEditor, #devSource { display: flex; flex-direction: column; min-inline-size: 0; }
+#devJob { min-block-size: 100%; }
+#devEditor, #devSource { flex: 1 1 auto; }
 .dev-progress-label { color: var(--accent); font-weight: 650; }
 #devProgress { inline-size: 100%; block-size: .7rem; }
-#devVersion { margin: .25rem 0 .55rem; overflow-wrap: anywhere; }
+#devVersion, #devProjectInfo { margin: .25rem 0 .55rem; overflow-wrap: anywhere; }
 .dev-actions { margin-block: .35rem .8rem; }
 .dev-actions a, #devTests a { font-size: .84rem; }
-.dev-panels { display: flex; flex-wrap: wrap; gap: .32rem; padding-block-end: .65rem; margin-block-end: .65rem; border-block-end: 1px solid var(--line); }
-.dev-panels button { padding: .34rem .62rem; min-block-size: 2rem; font-size: .84rem; }
-.dev-panels button[aria-pressed=true] { background: var(--accent-soft); color: var(--accent); border-color: var(--accent); }
 #devOverview details { margin-block: .45rem; }
 #devOverview summary { cursor: pointer; font-weight: 650; }
 #devPlan, #devRevisions { margin-block: .4rem .8rem; padding-inline-start: 1.6rem; overflow-wrap: anywhere; }
@@ -102,7 +171,8 @@ body.light #devDialog {
 .dev-code-path { color: var(--accent); margin: .55rem 0 .35rem; overflow-wrap: anywhere; font-family: ui-monospace, SFMono-Regular, Consolas, monospace; }
 .dev-code {
   position: relative;
-  block-size: clamp(15rem, 42vh, 27rem);
+  flex: 1 1 auto;
+  min-block-size: clamp(10rem, calc(var(--dev-height) * .28), 28rem);
   overflow: hidden;
   border: 1px solid var(--line);
   border-radius: .7rem;
@@ -120,7 +190,7 @@ body.light #devDialog {
   border-radius: 0;
   tab-size: 2;
   white-space: pre;
-  font: .875rem/1.6 ui-monospace, SFMono-Regular, Consolas, monospace;
+  font: .9rem/1.6 ui-monospace, SFMono-Regular, Consolas, monospace;
   font-variant-ligatures: none;
 }
 #devHighlight { pointer-events: none; overflow: hidden; color: var(--text); }
@@ -131,10 +201,10 @@ body.light #devDialog {
 .dev-token-keyword { color: var(--code-keyword); }
 .dev-token-number { color: var(--code-number); }
 .dev-token-comment { color: var(--code-comment); }
-.dev-editor-actions { margin-block-start: .55rem; }
+.dev-editor-actions { margin-block: .55rem .1rem; }
 #devEditorEmpty, #devEmpty { margin-block: .65rem; }
-#devDiffCode, #devTestLog, #devLogs {
-  max-block-size: 24rem;
+#devDiffCode, #devTestLog, #devLogs, #devAgentPanel .dev-log {
+  max-block-size: 70dvh;
   overflow: auto;
   margin-block: .35rem .85rem;
   padding: .65rem;
@@ -148,25 +218,86 @@ body.light #devDialog {
 .dev-diff-add { background: var(--diff-add); }
 .dev-diff-remove { background: var(--diff-remove); }
 .dev-diff-hunk { color: var(--accent); }
-#devTestLog, #devLogs { white-space: pre-wrap; overflow-wrap: anywhere; }
+#devTestLog, #devLogs, #devAgentPanel .dev-log { white-space: pre-wrap; overflow-wrap: anywhere; }
+#devAgentPanel .dev-log { max-block-size: 17rem; }
 #devTests h4 { margin: .5rem 0 .2rem; }
 #devTestStatus { margin: .3rem 0; }
 
-@media (max-width: 700px) {
-  #devDialog {
-    --panel-padding: max(.8rem, env(safe-area-inset-left), env(safe-area-inset-right));
-    inset: auto 0 0;
-    inline-size: 100%;
+.dev-coding-workspace, .dev-coding-layout { display: flex; flex-direction: column; }
+.dev-coding-workspace { border-inline-start: 1px solid var(--line); background: var(--side); overflow: hidden; }
+.dev-coding-layout { flex: 1 1 auto; min-block-size: 0; }
+.dev-coding-head {
+  flex: 0 0 auto;
+  padding: .85rem 1rem .7rem;
+  border-block-end: 1px solid var(--line);
+}
+.dev-coding-head h3 { margin: 0; }
+.dev-coding-content { flex: 1 1 auto; min-block-size: 0; padding: .85rem 1rem; overflow-wrap: anywhere; }
+.dev-coding-transcript { display: grid; align-content: start; gap: .6rem; }
+.dev-coding-transcript:empty, .dev-coding-status:empty { display: none; }
+.dev-coding-message, .dev-coding-transcript > article {
+  margin: 0;
+  padding: .65rem .8rem;
+  color: var(--text);
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: .7rem;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.dev-coding-composer {
+  display: grid;
+  gap: .55rem;
+  flex: 0 0 auto;
+  padding: .7rem 1rem .85rem;
+  border-block-start: 1px solid var(--line);
+  background: var(--side);
+}
+.dev-coding-composer > button { justify-self: start; }
+.dev-coding-composer > p { margin: 0; }
+.dev-coding-composer textarea {
+  min-block-size: clamp(3.6rem, calc(var(--dev-height) * .14), 8rem);
+  max-block-size: clamp(4.5rem, calc(var(--dev-height) * .28), 14rem);
+  font-weight: 400;
+}
+.dev-coding-status { color: var(--accent); }
+.dev-agent-scope { margin-block: .7rem; padding: .7rem; border: 1px solid var(--line); border-radius: .65rem; }
+.dev-agent-scope > p { margin: 0; font-weight: 630; }
+.dev-runner-settings summary { cursor: pointer; color: var(--muted); }
+.dev-runner-settings .field { margin-block-start: .6rem; }
+
+#devDialog[data-short] .dev-coding-head,
+#devDialog[data-short] .dev-notice:not(.error),
+#devDialog[data-short]:has(:is(.dev-coding-composer textarea, #devCode):focus) .dev-topbar > [aria-label="Projektquellen"] {
+  display: none;
+}
+#devDialog[data-short] .dev-coding-content { padding-block: .35rem; }
+#devDialog[data-short] .dev-coding-composer { padding-block: .4rem; gap: .35rem; }
+#devDialog[data-short] .dev-coding-composer textarea {
+  min-block-size: 2.85rem;
+  max-block-size: clamp(3.35rem, calc(var(--dev-height) * .24), 7rem);
+}
+
+@media (max-width: 1050px) {
+  .dev-workspace, .dev-stage[data-coding="true"] { grid-template-columns: minmax(0, 1fr); }
+  .dev-files-shade { display: block; position: absolute; inset: 0; z-index: 1; background: rgb(3 7 11 / 65%); }
+  .dev-sidebar {
+    position: absolute;
+    z-index: 2;
+    inset: 0 auto 0 0;
+    inline-size: min(88%, 22rem);
     max-inline-size: 100%;
-    max-block-size: calc(100dvh - max(.35rem, env(safe-area-inset-top)));
-    margin: 0 auto;
-    padding-block-end: env(safe-area-inset-bottom);
-    border-radius: 1rem 1rem 0 0;
+    box-shadow: var(--shadow);
   }
-  .dev-workspace { grid-template-columns: minmax(0, 1fr); gap: .65rem; }
-  #devTree, #devSearchResults { max-block-size: 10rem; }
-  #devDialog :is(input, select, textarea) { font-size: 1rem; }
-  #devDialog :is(#devCode, #devHighlight) { font-size: 1rem; }
+  .dev-coding-workspace { border-inline-start: 0; }
+}
+@media (max-width: 640px) {
+  #devDialog { --panel-padding: max(.7rem, env(safe-area-inset-left), env(safe-area-inset-right)); }
+  #devDialog :is(input, select, textarea, #devHighlight) { font-size: 1rem; }
+  .dev-topbar { justify-content: flex-start; }
+  .dev-topbar button, .dev-panels button { min-block-size: 2.15rem; }
+  .dev-sidebar { padding-inline-start: var(--panel-padding); }
+  .dev-coding-head, .dev-coding-content, .dev-coding-composer { padding-inline: var(--panel-padding); }
 }
 @media (forced-colors: active) {
   #devHighlight { visibility: hidden; }

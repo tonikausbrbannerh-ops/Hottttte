@@ -14,7 +14,7 @@
   --warn: #ffd295;
   --canvas: #101923;
   --radius: 16px;
-  --content: 880px;
+  --content: 1040px;
   --shadow: 0 16px 42px #05080c66;
   --motion-curve: cubic-bezier(.22, 1, .36, 1);
   --motion-short: 180ms;
@@ -179,6 +179,7 @@ input[type="checkbox"], input[type="radio"] { width: auto; }
   grid-template-columns: 252px minmax(0, 1fr);
   height: 100vh;
   height: 100dvh;
+  height: var(--visual-app-height, 100dvh);
   overflow: hidden;
 }
 #sidebar {
@@ -313,6 +314,16 @@ main {
 }
 .header-main, .header-meta { display: flex; align-items: center; gap: 9px; min-width: 0; }
 .header-meta { justify-content: flex-end; }
+.app-versions {
+  display: grid;
+  flex: 0 0 auto;
+  gap: 1px;
+  color: var(--muted);
+  font-size: .71rem;
+  line-height: 1.28;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
 #newChatHeader { white-space: nowrap; display: inline-flex; gap: 5px; align-items: center; }
 #newChatHeader .ui-icon { margin-inline-end: 1px; }
 #modelLabel {
@@ -345,6 +356,7 @@ main {
   min-height: 0;
   min-width: 0;
   overflow: auto;
+  overscroll-behavior-y: contain;
   padding: 22px max(22px, calc((100% - var(--content)) / 2)) 15px;
   scrollbar-width: thin;
   scrollbar-color: var(--line) transparent;
@@ -526,7 +538,7 @@ summary { cursor: pointer; }
 }
 
 .composer-wrap {
-  flex: 0 1 auto;
+  flex: 0 0 auto;
   min-width: 0;
   padding: 8px max(22px, calc((100% - var(--content)) / 2)) max(12px, env(safe-area-inset-bottom));
   background: linear-gradient(180deg, transparent, var(--bg) 35%);
@@ -541,9 +553,11 @@ summary { cursor: pointer; }
 }
 .composer:focus-within { border-color: color-mix(in srgb, var(--accent) 50%, var(--line)); }
 .composer textarea {
-  min-height: 54px;
+  display: block;
+  min-height: 43px;
   max-height: min(24vh, 184px);
-  resize: vertical;
+  max-height: clamp(43px, calc(var(--visual-app-height, 100dvh) * .24), 184px);
+  resize: none;
   background: transparent;
   border: 0;
   outline: none;
@@ -631,7 +645,11 @@ summary { cursor: pointer; }
   .suggestion-card, .suggestions button { min-height: 73px; }
 }
 @media (max-width: 760px) {
-  #app { grid-template-columns: minmax(0, 1fr); }
+  #app {
+    position: fixed;
+    inset: var(--visual-app-top, 0) 0 auto;
+    grid-template-columns: minmax(0, 1fr);
+  }
   #menu { display: inline-grid; place-items: center; min-width: 39px; min-height: 39px; padding: 6px; }
   #sidebar {
     position: fixed;
@@ -643,13 +661,17 @@ summary { cursor: pointer; }
   }
   #sidebar.open { translate: 0 0; }
   #overlay.open { position: fixed; inset: 0; z-index: 3; display: block; background: #03070bb8; }
-  .app-header, main > header { min-height: 58px; padding: max(7px, env(safe-area-inset-top)) 10px 7px; gap: 5px; }
-  .header-main, .header-meta, main > header > .row { gap: 5px; }
-  #modelLabel { padding-inline: 7px; font-size: .78rem; min-height: 34px; max-width: 39vw; }
-  #newChatHeader { min-height: 35px; padding-inline: 7px; }
+  .app-header { min-height: 52px; padding: max(5px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right)) 5px max(8px, env(safe-area-inset-left)); gap: 5px; }
+  .header-main, .header-meta { gap: 5px; flex-wrap: nowrap; }
+  .header-main { flex: 1 1 auto; }
+  .header-meta .status { flex: 0 0 auto; }
+  .header-meta #status { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden; white-space: nowrap; }
+  .app-versions { font-size: .62rem; }
+  #modelLabel { min-width: 0; min-height: 34px; max-width: 31vw; padding-inline: 7px; font-size: .78rem; }
+  #newChatHeader { min-width: 34px; min-height: 35px; padding-inline: 7px; justify-content: center; }
+  #newChatHeader .button-label { display: none; }
   #projectBtn { padding-inline: 6px; max-width: 72px; }
-  .status { font-size: .71rem; gap: 4px; }
-  #messages { padding: 12px 12px 9px; }
+  #messages { padding: 12px max(11px, env(safe-area-inset-right)) 8px max(11px, env(safe-area-inset-left)); }
   .welcome {
     margin: 3px 0 10px;
     min-height: 233px;
@@ -667,19 +689,29 @@ summary { cursor: pointer; }
   .suggestions strong { font-size: .79rem; }
   .suggestions .muted, .suggestion-text small { font-size: .72rem; }
   .msg { margin-bottom: 14px; }
-  .bubble { max-width: 94%; }
-  .composer-wrap { padding: 6px 9px max(9px, env(safe-area-inset-bottom)); }
-  .composer { padding: 7px 8px; border-radius: 14px; }
-  .composer textarea { min-height: 45px; font-size: 16px; }
-  .tools { row-gap: 4px; }
-  .tools button { min-height: 39px; padding-inline: 7px; }
+  .msg.assistant { border: 0; background: transparent; padding: 9px 2px 6px; }
+  .bubble { max-width: 90%; }
+  .answer { font-size: 1rem; }
+  .composer-wrap { padding: 5px max(8px, env(safe-area-inset-right)) max(7px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left)); }
+  .composer { padding: 5px 7px; border-radius: 14px; }
+  .composer textarea { min-height: 38px; font-size: 16px; }
+  .tools, .toolbar-left, .toolbar-right { flex-wrap: nowrap; }
+  .toolbar-left { overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: thin; }
+  .toolbar-right { flex: 0 0 auto; }
+  .tools button { flex: 0 0 auto; min-height: 37px; padding-inline: 7px; }
   #modelLabel, #newChatHeader, .tools button { touch-action: manipulation; }
   .chat-activity { width: calc(100% - 22px); }
+  :root[data-soft-keyboard] .composer-wrap { padding-bottom: 5px; }
+  :root[data-soft-keyboard] .composer-footer { display: none; }
+}
+@media (max-width: 560px) {
+  .toolbar-left .button-label, #send .button-label, #stop .button-label { display: none; }
+  .tools button { min-width: 35px; justify-content: center; }
+  .tools #send { padding-inline: 8px; }
 }
 @media (max-width: 385px) {
   .header-meta #projectBtn { max-width: 57px; }
-  .status { font-size: .66rem; }
-  #modelLabel { max-width: 37vw; }
+  #modelLabel { max-width: 29vw; }
   .tools button { font-size: .73rem; padding-inline: 6px; }
   .welcome .primary { margin-top: 12px; }
 }
@@ -689,6 +721,7 @@ summary { cursor: pointer; }
 @media print {
   aside, header, .composer-wrap, .actions, #overlay, #progress, .chat-activity { display: none !important; }
   #app, main, #messages { display: block; height: auto; overflow: visible; background: #fff; color: #000; }
+  #app { position: static; }
   body { background: #fff; color: #000; }
   .msg { break-inside: avoid; }
   .msg.assistant, .bubble, .answer th { background: #f0f3f5; color: #161d22; }

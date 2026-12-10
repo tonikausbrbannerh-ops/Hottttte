@@ -123,6 +123,7 @@ class BrowserRegression(unittest.TestCase):
         self.external_requests = []
         self.errors = []
         self.chat_response = self.default_chat_response
+        self.code_response = None
         self.health = {
             'ok': True, 'version': '3.2.0', 'calculator': True, 'web': 'wiki',
             'primaryReady': True, 'primary': {'state': 'ready', 'message': 'Groq-Modellliste erreichbar.'},
@@ -165,6 +166,8 @@ class BrowserRegression(unittest.TestCase):
         elif path == '/chat':
             response = self.chat_response(request, payload)
             route.fulfill(headers=cors, **response)
+        elif path == '/code' and self.code_response:
+            route.fulfill(headers=cors, json={'result': self.code_response(payload)})
         else:
             route.fulfill(status=404, headers=cors, json={'error': 'Unerwartete Worker-Anfrage'})
 
@@ -375,7 +378,7 @@ class BrowserRegression(unittest.TestCase):
         expect(self.page.locator('#messages')).to_contain_text(ANSWER['text'])
         system = self.chat_requests()[0]['messages'][0]
         self.assertEqual(system['role'], 'system')
-        for description in ('3 Dokumente pro Nachricht mit je 20 MiB', 'begrenzte Textauszüge',
+        for description in ('20 Dokumente pro Nachricht mit je 20 MiB', 'begrenzte Textauszüge',
                             'Programmieren → Lokales Projekt', 'Projekt-ZIP samt Unterordnern',
                             'am Entwicklungs-Worker konfigurierte Repository'):
             self.assertIn(description, system['content'])
@@ -395,10 +398,11 @@ class BrowserRegression(unittest.TestCase):
         expect(self.page.get_by_role('button', name='Vorlesen', exact=True)).to_be_visible()
         system = self.chat_requests()[0]['messages'][0]
         self.assertEqual(system['role'], 'system')
-        for label in ('„Vorlesen“', 'Einstellungen & Modelle → Vorlesen', '„Hotte“ (berlinisch-märkisch)',
-                      '„Standard“ (Hochdeutsch)', 'deutsche Systemstimme', 'Hörprobe abspielen', 'Browser und Gerät'):
+        for label in ('„Sprachgespräch“', '„Vorlesen“', 'autorisierten eigenen Stimme',
+                      'privaten Sprachdienst', 'eigene Aufnahme importiert oder aufgenommen',
+                      'Einstellungen & Modelle → Vorlesen', 'separate Hörproben'):
             self.assertIn(label, system['content'])
-        self.assertLess(system['content'].index('Hörprobe abspielen'), system['content'].index(persona))
+        self.assertLess(system['content'].index('separate Hörproben'), system['content'].index(persona))
         self.assertNotIn(private_voice, json.dumps(self.chat_requests()))
 
     def test_speech_settings_play_selected_voice_and_persist_controls(self):
@@ -459,10 +463,9 @@ class BrowserRegression(unittest.TestCase):
             expect(self.page.locator('#' + control)).to_have_value(value)
         self.close_settings()
         self.page.get_by_role('button', name='Vorlesen', exact=True).click()
-        expect(self.page.get_by_role('button', name='Vorlesen stoppen', exact=True)).to_be_visible()
-        answer = self.page.evaluate('speechTest.utterances')
-        self.assertEqual(answer[-1]['voice'], 'fixture-hans')
-        self.assertIn('Bestehender Text', answer[0]['text'])
+        expect(self.page.locator('#voiceConversationDialog')).to_be_visible()
+        expect(self.page.locator('#voiceConversationStart')).to_be_disabled()
+        self.assertEqual(self.page.evaluate('speechTest.utterances'), [])
         self.assertFalse(self.requests)
 
     def test_speech_reports_missing_german_male_voice(self):
@@ -479,10 +482,9 @@ class BrowserRegression(unittest.TestCase):
         expect(unavailable).to_be_visible()
         expect(unavailable).to_contain_text(re.compile(r'keine.*(?:männlich|männerstimme)', re.I))
         self.close_settings()
-        answer = self.page.get_by_role('button', name='Vorlesen', exact=True)
-        if answer.is_enabled():
-            answer.click()
-            expect(self.page.locator('#toast')).to_contain_text(re.compile(r'keine.*(?:männlich|männerstimme)', re.I))
+        self.page.get_by_role('button', name='Vorlesen', exact=True).click()
+        expect(self.page.locator('#voiceConversationDialog')).to_be_visible()
+        expect(self.page.locator('#voiceConversationStart')).to_be_disabled()
         self.assertEqual(self.page.evaluate('speechTest.utterances'), [])
         self.assertFalse(self.requests)
 
@@ -626,12 +628,79 @@ class BrowserRegression(unittest.TestCase):
         expect(self.page.locator('#toast')).to_contain_text(re.compile(r'PDF|offline|lokal', re.I))
         self.assertFalse(self.chat_requests())
 
+    def test_many_documents_remain_searchable_and_downloadable_in_their_chat(self):
+        self.page.set_viewport_size({'width': 390, 'height': 844})
+        self.open()
+        prefix = 'Dieses Vorwort gehört nur zum Originaldokument.\n' * 340
+        suffix = 'Anhang mit allgemeinen Anmerkungen.\n' * 390
+        first_value, second_value = 'ZFC-7741', 'NSX-5528'
+        first_file = (prefix + f'Kronenanker: Die Freigabekennung lautet {first_value}.\n' + suffix).encode()
+        second_file = (prefix + f'Nordspur: Der Versandschlüssel lautet {second_value}.\n' + suffix).encode()
+        self.assertGreater(first_file.index(first_value.encode()), 12000)
+        contents = {
+            'notizen.txt': b'Allgemeine Notizen',
+            'kalender.txt': b'Termine und Besprechungen',
+            'begleitschreiben.txt': b'Beiliegende Aufstellung',
+            'inventar.txt': b'Liste der vorhandenen Materialien',
+            'handbuch.txt': first_file,
+            'leitfaden.txt': second_file,
+        }
+        self.page.locator('#fileInput').set_input_files([
+            {'name': name, 'mimeType': 'text/plain', 'buffer': content}
+            for name, content in contents.items()
+        ])
+        for name in contents:
+            expect(self.page.locator('#pending')).to_contain_text(name)
+
+        self.send('Welche Freigabekennung steht im Abschnitt Kronenanker?')
+        expect(self.page.locator('#messages .assistant').last).to_contain_text(ANSWER['text'])
+        first_request = self.chat_requests()[0]
+        self.assertIn(first_value, first_request['messages'][-1]['content'])
+        self.assertLessEqual(sum(len(message['content']) for message in first_request['messages']), 14500)
+        first_answer = self.page.locator('#messages .assistant').last
+        first_answer.get_by_text('Werkzeuge & Qualitätsprüfung', exact=True).click()
+        expect(first_answer.get_by_text('Für diese Antwort wurden ausgewählte Dokumentauszüge verwendet.',
+                                        exact=True)).to_be_visible()
+        stored = self.stored_state()
+        user = stored['chats'][0]['messages'][0]
+        self.assertCountEqual([file['name'] for file in user['files']], contents)
+        self.assertTrue(all(file.get('id') and 'text' not in file for file in user['files']))
+        self.assertNotIn(first_value, json.dumps(stored))
+        self.assertNotIn(second_value, json.dumps(stored))
+
+        self.settings()
+        with self.page.expect_download() as downloaded_backup:
+            self.page.locator('#backup').click()
+        backup = json.loads(downloaded_backup.value.path().read_bytes())
+        backed_up = {file['name']: file['text'] for file in backup['chats'][0]['messages'][0]['files']}
+        self.assertEqual(backed_up['handbuch.txt'], first_file.decode())
+        self.assertEqual(backed_up['leitfaden.txt'], second_file.decode())
+        self.close_settings()
+
+        self.page.reload()
+        with self.page.expect_download() as downloaded:
+            self.page.get_by_role('button', name='Datei herunterladen: handbuch.txt').click()
+        self.assertEqual(downloaded.value.suggested_filename, 'handbuch.txt')
+        self.assertEqual(downloaded.value.path().read_bytes(), first_file)
+        self.send('Wie lautet der Versandschlüssel im Abschnitt Nordspur?')
+        expect(self.page.locator('#messages .assistant')).to_have_count(2)
+        expect(self.page.locator('#messages .assistant').last).to_contain_text(ANSWER['text'])
+        self.assertIn(second_value, self.chat_requests()[1]['messages'][-1]['content'])
+
+        self.page.locator('#newChatHeader').click()
+        self.send('Wie lautet der Versandschlüssel im Abschnitt Nordspur?')
+        expect(self.page.locator('#messages .assistant').last).to_contain_text(ANSWER['text'])
+        unrelated = self.chat_requests()[2]['messages']
+        self.assertNotIn(second_value, json.dumps(unrelated))
+        self.assertNotIn('leitfaden.txt', json.dumps(unrelated))
+
     def open_local_projects(self):
         menu = self.page.locator('#menu')
         if menu.is_visible() and menu.get_attribute('aria-expanded') == 'false':
             menu.click()
         self.page.get_by_role('button', name='Programmieren').click()
         self.page.locator('#devModeLocal').click()
+        expect(self.page.locator('#devProjectZipOpen')).to_be_enabled()
 
     def local_project_requests(self):
         calls = []
@@ -757,6 +826,74 @@ class BrowserRegression(unittest.TestCase):
             self.assertEqual(calls, [])
             self.assertEqual(self.requests, [])
 
+    def test_local_programming_keeps_a_private_checkpoint_and_applies_only_the_reviewed_diff(self):
+        self.health['version'] = '4.3.0'
+        baseline = {'src/main.js': 'export const limit = 1;\n', 'src/helper.js': 'export const step = 1;\n'}
+        updated = {path: text.replace(' = 1;', ' = 2;') for path, text in baseline.items()}
+        private_value = 'dev-private-browser-fixture'
+
+        def coding_response(payload):
+            if payload['stage'] == 'planning':
+                return {'steps': ['Grenze und Schritt anpassen'],
+                        'files': [{'path': path, 'instruction': 'Wert auf zwei setzen'} for path in baseline]}
+            path = payload['input']['path']
+            return {'actions': [{'path': path, 'operation': 'replace', 'oldText': ' = 1;', 'newText': ' = 2;'}],
+                    'summary': 'Wert geändert'}
+
+        self.code_response = coding_response
+        self.page.on('dialog', lambda dialog: dialog.accept())
+        with tempfile.TemporaryDirectory() as temporary:
+            source = Path(temporary) / 'Agentprojekt.zip'
+            with zipfile.ZipFile(source, 'w') as archive:
+                for path, text in baseline.items():
+                    archive.writestr(path, text)
+                archive.writestr('.env', 'PRIVATE_VALUE=' + private_value)
+            self.open()
+            self.open_local_projects()
+            self.page.locator('#devProjectZipInput').set_input_files(source)
+            expect(self.page.locator('#devJobTitle')).to_have_text('Agentprojekt')
+            self.page.locator('#devAgentTask').fill('Erhöhe Grenze und Schritt in den beiden JavaScript-Dateien auf zwei.')
+            self.page.locator('#devAgentSubmit').click()
+            expect(self.page.locator('#devAgentScope')).to_be_visible()
+            self.page.locator('#devAgentScopeDeny').click()
+            expect(self.page.locator('#devAgentStatus')).to_contain_text('Auftrag angehalten')
+            self.assertFalse(any(path == '/code' for path, _ in self.requests))
+
+            self.page.reload()
+            self.open_local_projects()
+            expect(self.page.locator('#devAgentStatus')).to_contain_text('Auftrag angehalten')
+            self.page.locator('#devAgentResume').click()
+            self.page.locator('#devAgentScopeAllow').click()
+            apply = self.page.locator('#devAgentApply')
+            expect(apply).to_be_visible(timeout=15000)
+            expect(self.page.locator('#devAgentPlan')).to_contain_text('Grenze und Schritt anpassen')
+            diff = self.page.locator('#devAgentDiff')
+            for path, text in updated.items():
+                expect(diff).to_contain_text(path)
+                expect(diff).to_contain_text('+' + text.strip())
+            expect(self.page.locator('#devAgentChecks')).to_contain_text('Isolierte Node-Tests · Übersprungen')
+
+            code = [payload for path, payload in self.requests if path == '/code']
+            self.assertEqual([payload['stage'] for payload in code], ['planning', 'coding', 'coding'])
+            self.assertTrue(all(payload['consent'] for payload in code))
+            self.assertNotIn('.env', json.dumps(code))
+            self.assertNotIn(private_value, json.dumps(code))
+
+            def export_members():
+                with self.page.expect_download() as downloaded:
+                    self.page.locator('#devLocalZip').click()
+                with zipfile.ZipFile(downloaded.value.path()) as archive:
+                    return {path: archive.read(path).decode() for path in baseline}
+
+            self.assertEqual(export_members(), baseline)
+            apply.click()
+            expect(self.page.locator('#devAgentStatus')).to_contain_text('Änderungen übernommen')
+            self.assertEqual(export_members(), updated)
+            self.page.locator('#devAgentRollback').click()
+            expect(self.page.locator('#devAgentStatus')).to_contain_text('Vorheriger Stand wiederhergestellt')
+            self.assertEqual(export_members(), baseline)
+            self.assertFalse(self.chat_requests())
+
     def test_development_workspace_uses_dedicated_worker(self):
         dev_token = 'fake-development-browser-access'
         job_id = '782be77c-ff1e-473f-a665-af89edad930a'
@@ -766,6 +903,7 @@ class BrowserRegression(unittest.TestCase):
             'plan': ['Worker-Modul lesen'], 'files': [{'path': 'dev/example.js', 'status': 'modified'}],
             'test': {'status': 'pending'},
         }
+        repository = {'name': 'test/project', 'url': 'https://github.com/test/project', 'branch': 'main', 'configured': True}
         calls = []
 
         # Only the loopback development API gets fixture responses. Chromium runs the app.
@@ -774,7 +912,14 @@ class BrowserRegression(unittest.TestCase):
             path = urlparse(request.url).path.removeprefix('/api/dev')
             calls.append((request.method, path, request.headers.get('authorization')))
             if path == '':
-                route.fulfill(json={'jobs': [job]})
+                route.fulfill(json={'jobs': [job], 'repository': repository})
+                return
+            if path == '/repository':
+                route.fulfill(json={'repository': {**repository, 'sha': job['baseSha']}})
+                return
+            if path == '/diagnostics':
+                route.fulfill(json={'worker': {'access': 'verified', 'persistence': 'ready'},
+                                     'github': {'read': 'readable', 'workflow': 'active', 'requiredTestStatus': 'missing', 'freeActions': True}})
                 return
             if path == f'/jobs/{job_id}/file':
                 route.fulfill(json={'path': 'dev/example.js', 'content': 'export const count = 42;\n'})
@@ -799,12 +944,19 @@ class BrowserRegression(unittest.TestCase):
         self.page.route(re.compile(re.escape(self.origin) + r'/api/dev(?:$|/)'), fake_development)
         self.open(access=False)
         self.page.get_by_role('button', name='Programmieren').click()
+        self.page.locator('#devModeGitHub').click()
         expect(self.page.get_by_label('Entwicklungs-Worker')).to_be_empty()
         expect(self.page.get_by_label('Entwicklungs-Worker')).to_have_attribute('required', '')
         self.page.get_by_label('Entwicklungs-Worker').fill(self.origin)
         self.page.get_by_label('Entwicklungs-Zugangscode').fill(dev_token)
         self.page.get_by_role('button', name='Verbinden', exact=True).click()
         expect(self.page.get_by_role('heading', name=job['task'])).to_be_visible()
+        expect(self.page.locator('#devRepositoryLink')).to_have_attribute('href', repository['url'])
+        self.assertFalse(any(path in ('/repository', '/diagnostics') for _, path, _ in calls))
+        self.page.get_by_role('button', name='GitHub-Zugang prüfen').click()
+        expect(self.page.locator('#devNotice')).to_contain_text('GitHub-Lesezugriff bestätigt')
+        self.page.get_by_role('button', name='Verbindung und Schutz prüfen').click()
+        expect(self.page.locator('#devNotice')).to_contain_text('Pflichtcheck hotteai/isolated-tests fehlt')
         expect(self.page.get_by_text('Worker-Modul lesen', exact=True)).to_be_visible()
         self.page.locator('#devTree summary').click()
         self.page.get_by_role('button', name='example.js Geändert').click()

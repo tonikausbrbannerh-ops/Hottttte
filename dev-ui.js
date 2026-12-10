@@ -1,4 +1,7 @@
 import {openProjectArchive, projectFolderInput} from './project-archive.js';
+import {initLocalAgentPanel} from './local-agent-panel.js';
+import {VERSION} from './math.js';
+import {compareVersions} from './version.js';
 import {
   diffLocalProject, editLocalProject, exportLocalProject, importLocalProject,
   listLocalProjects, readLocalProject, readLocalProjectFile, removeLocalProject, searchLocalProject
@@ -152,19 +155,24 @@ function renderDiff(node, patch) {
   node.replaceChildren(content);
 }
 
-export function initDevWorkspace({beforeOpen}) {
+export function initDevWorkspace({beforeOpen, askLocalModel, transcribeAgentAudio, isAgentTranscriptionReady}) {
   const elem = id => document.getElementById('dev' + id);
   const dialog = elem('Dialog');
   const code = elem('Code');
   const highlight = elem('Highlight');
+  const compact = matchMedia('(max-width: 1050px)');
   const paneIds = {overview: 'Overview', editor: 'Editor', diff: 'Diff', tests: 'Tests', history: 'History'};
-  let mode = readPreference('mode') === 'local' ? 'local' : 'github';
+  let mode = readPreference('mode') === 'github' ? 'github' : 'local';
   let origin = '';
   let token = '';
+  let devWorkerVersion = null;
   let repository;
   let activeId = '';
   let job = null;
   let pane = 'overview';
+  let surface = 'editor';
+  let desktopFilesOpen = readPreference('files-open') !== 'no';
+  let mobileFilesOpen = true;
   let file = null;
   let timer;
   let locked = false;
@@ -183,6 +191,74 @@ export function initDevWorkspace({beforeOpen}) {
   let highlightFrame;
   const localMode = () => mode === 'local';
   const selectedPreference = () => localMode() ? 'local-project' : 'selected:' + origin;
+  const localAgent=initLocalAgentPanel({
+    ask:askLocalModel,
+    transcribe:transcribeAgentAudio,
+    transcriptionReady:isAgentTranscriptionReady,
+    beforeChange:()=>localMode()&&!locked&&discardChanges(),
+    afterChange:async()=>{showFile(null);await loadJob()},
+    saveReport:text=>download(new Blob([text],{type:'text/markdown;charset=utf-8'}),'HotteAI-Entwicklungsbericht.md'),
+    saveZip:(blob,name)=>download(blob,name || 'HotteAI-Kandidat.zip')
+  });
+
+  function renderLayout() {
+    const workspace = elem('Workspace');
+    const mobile = compact.matches;
+    const showFiles = !workspace.hidden && (mobile ? mobileFilesOpen : desktopFilesOpen);
+    const localCoding = localMode() && Boolean(job);
+    const remoteCoding = !localMode() && Boolean(token);
+    const hasCoding = localCoding || remoteCoding;
+    const seeChat = hasCoding && (!mobile || surface === 'chat');
+    const seeEditor = !mobile || surface === 'editor' || !hasCoding;
+
+    workspace.dataset.sidebarOpen = String(showFiles);
+    elem('WorkspaceSidebar').hidden = !showFiles;
+    elem('FilesShade').hidden = !mobile || !showFiles;
+    elem('Stage').inert = mobile && showFiles;
+    elem('Stage').dataset.coding = String(hasCoding);
+    elem('Main').hidden = !seeEditor;
+    elem('CodingChat').hidden = !seeChat;
+    setText(elem('CodingTitle'), localCoding ? job.name : 'Programmierchat');
+    elem('AgentPanel').hidden = !localCoding;
+    elem('RemoteComposer').hidden = !remoteCoding;
+    elem('FilesToggle').hidden = workspace.hidden;
+    elem('FilesToggle').setAttribute('aria-expanded', String(showFiles));
+    elem('SurfaceTabs').hidden = workspace.hidden || !mobile || !hasCoding;
+    elem('ViewEditor').setAttribute('aria-pressed', String(seeEditor));
+    elem('ViewChat').setAttribute('aria-pressed', String(seeChat));
+  }
+
+  function renderWorkspaceVersion() {
+    const worker = localMode() || !token ? '' : ' · Dev-Worker ' + (devWorkerVersion || 'ungeprüft');
+    setText(elem('WorkspaceVersion'), 'Frontend ' + VERSION + worker);
+  }
+
+  function showFileTree(open, restoreFocus = false) {
+    if (compact.matches) mobileFilesOpen = open;
+    else {
+      desktopFilesOpen = open;
+      setPreference('files-open', open ? 'yes' : 'no');
+    }
+    renderLayout();
+    if (restoreFocus) elem('FilesToggle').focus({preventScroll: true});
+  }
+
+  function showSurface(next) {
+    surface = next;
+    if (compact.matches) mobileFilesOpen = false;
+    renderLayout();
+    if (next === 'editor') refreshHighlight();
+    else localAgent.refresh?.();
+  }
+
+  function resizeCodingPrompt(prompt) {
+    if (!prompt.offsetWidth) return;
+    const scroll = prompt.scrollTop;
+    prompt.style.height = 'auto';
+    const border = prompt.offsetHeight - prompt.clientHeight;
+    prompt.style.height = prompt.scrollHeight + border + 'px';
+    prompt.scrollTop = scroll;
+  }
 
   function notice(message = '', error = false) {
     const node = elem('Notice');
@@ -199,6 +275,7 @@ export function initDevWorkspace({beforeOpen}) {
     elem('Refresh').disabled = value;
     elem('Disconnect').disabled = value;
     elem('RepositoryVerify').disabled = value;
+    elem('Diagnostics').disabled = value;
     elem('Files').inert = value;
     elem('Panels').inert = value;
     for (const id of ['ModeLocal', 'ModeGitHub', 'Projects', 'Jobs', 'ProjectZipOpen']) elem(id).disabled = value;
@@ -206,17 +283,24 @@ export function initDevWorkspace({beforeOpen}) {
   }
 
   async function request(path = '', {method = 'GET', body} = {}) {
-    const headers = {Authorization: 'Bearer ' + token};
+    const worker = origin;
+    const credential = token;
+    const headers = {Authorization: 'Bearer ' + credential};
     if (body !== undefined) headers['Content-Type'] = 'application/json';
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 35000);
     try {
-      const response = await fetch(origin + '/api/dev' + path, {
+      const response = await fetch(worker + '/api/dev' + path, {
         method, headers, body: body === undefined ? undefined : JSON.stringify(body),
         credentials: 'omit', cache: 'no-store', redirect: 'error', referrerPolicy: 'no-referrer',
         signal: controller.signal
       });
       if (response.ok) {
+        if (worker === origin && credential === token) {
+          const version = response.headers.get('X-HotteAI-Version');
+          devWorkerVersion = compareVersions(version, VERSION) === null ? null : version;
+          renderWorkspaceVersion();
+        }
         if (path.endsWith('/zip')) return await response.blob();
         if (path.endsWith('/diff') && !response.headers.get('content-type')?.includes('application/json')) return await response.text();
         return await response.json();
@@ -227,7 +311,7 @@ export function initDevWorkspace({beforeOpen}) {
       throw Error(typeof result.error === 'string' ? result.error : result.message || 'Anfrage fehlgeschlagen (HTTP ' + response.status + ').');
     } catch (error) {
       if (error.name === 'AbortError') throw Error('Der Entwicklungs-Worker hat nicht rechtzeitig geantwortet.');
-      if (error instanceof TypeError) throw Error('Der Entwicklungs-Worker ist nicht erreichbar.');
+      if (error instanceof TypeError) throw Error('Der Entwicklungs-Worker ist nicht erreichbar. Prüfe Adresse und DEV_FRONTEND_ORIGIN in Cloudflare.');
       throw error;
     } finally { clearTimeout(timeout); }
   }
@@ -283,6 +367,7 @@ export function initDevWorkspace({beforeOpen}) {
     const sequence = ++fileRequest;
     const id = activeId;
     if (!refresh) {
+      if (!elem('Notice').classList.contains('error')) notice();
       showFile(null);
       showPane('editor');
       setText(elem('EditorEmpty'), 'Datei wird geladen …');
@@ -293,6 +378,7 @@ export function initDevWorkspace({beforeOpen}) {
         ? await readLocalProjectFile(id, path, {includeBytes: false})
         : await request(jobPath('/file?path=' + encodeURIComponent(path)));
       if (sequence !== fileRequest || id !== activeId || (refresh && isDirty())) return;
+      if (!refresh) showSurface('editor');
       if (local) {
         const binary = typeof result.text !== 'string';
         showFile({path, content: result.text ?? '', isNew: false, binary}, line);
@@ -300,7 +386,7 @@ export function initDevWorkspace({beforeOpen}) {
         if (typeof result.content !== 'string') throw Error('Für diese Datei ist keine Textansicht verfügbar.');
         showFile({path, content: result.content, isNew: false, readOnly: result.editable === false}, line);
       }
-      if (!refresh && matchMedia('(max-width: 700px)').matches) elem('Editor').scrollIntoView({block: 'nearest'});
+      if (!refresh && compact.matches && !line) elem('Path').focus({preventScroll: true});
     } catch (error) {
       if (sequence === fileRequest && id === activeId) {
         setText(elem('EditorEmpty'), localMode() ? 'Wähle eine Datei im Dateibaum.' : 'Wähle eine Textdatei im Dateibaum.');
@@ -403,7 +489,9 @@ export function initDevWorkspace({beforeOpen}) {
   }
 
   function renderLocalProject(data) {
+    const changedProject = data && data.id !== job?.id;
     job = data ? {...data, files: data.entries} : null;
+    void localAgent.setProject(data?.id);
     elem('Job').hidden = !data;
     elem('Empty').hidden = Boolean(data);
     elem('Files').hidden = !data;
@@ -412,6 +500,11 @@ export function initDevWorkspace({beforeOpen}) {
       setText(elem('ProjectInfo'), data.fileCount + ' Dateien · ' + data.directoryCount + ' Ordner · Auf diesem Gerät gespeichert');
       renderTree(data.entries);
     }
+    if (compact.matches && changedProject) {
+      surface = 'chat';
+      mobileFilesOpen = false;
+    } else if (compact.matches && !data) mobileFilesOpen = true;
+    renderLayout();
     updateControls();
     if (pane === 'diff') void loadDiff();
   }
@@ -434,6 +527,11 @@ export function initDevWorkspace({beforeOpen}) {
     elem('Job').hidden = !data;
     elem('Empty').hidden = Boolean(data);
     elem('Files').hidden = !data?.baseSha;
+    setText(elem('RemoteChatTask'), data?.task);
+    elem('RemoteChatTask').hidden = !data?.task;
+    setText(elem('RemoteChatSummary'), data?.summary);
+    elem('RemoteChatSummary').hidden = !data?.summary;
+    renderLayout();
     if (!data) {
       updateControls();
       return;
@@ -594,6 +692,7 @@ export function initDevWorkspace({beforeOpen}) {
 
   function renderMode() {
     const local = localMode();
+    if(!local)void localAgent.setProject(null);
     elem('ModeLocal').setAttribute('aria-pressed', String(local));
     elem('ModeGitHub').setAttribute('aria-pressed', String(!local));
     elem('Connect').hidden = local || Boolean(token);
@@ -605,6 +704,8 @@ export function initDevWorkspace({beforeOpen}) {
     }
     setText(elem('Empty'), local ? 'Öffne einen Projektordner oder eine ZIP-Datei.' : 'Wähle einen gespeicherten Auftrag oder starte einen neuen.');
     setText(elem('Save'), local ? 'Datei speichern' : 'Änderung testen');
+    renderWorkspaceVersion();
+    renderLayout();
   }
 
   function changeMode(next) {
@@ -613,6 +714,8 @@ export function initDevWorkspace({beforeOpen}) {
     generation++;
     listRequest++;
     mode = next;
+    surface = 'editor';
+    mobileFilesOpen = true;
     setPreference('mode', next);
     renderMode();
     resetSelection('');
@@ -687,6 +790,7 @@ export function initDevWorkspace({beforeOpen}) {
     selectJob('', false);
     listKey = '';
     origin = token = '';
+    devWorkerVersion = null;
     elem('Token').value = '';
     renderRepository(undefined);
     renderMode();
@@ -699,11 +803,30 @@ export function initDevWorkspace({beforeOpen}) {
       elem('WorkerUrl').value = readPreference('worker');
     }
     dialog.showModal();
+    renderLayout();
+    localAgent.refresh?.();
     if (localMode()) void run(() => loadLocalList(!activeId));
     else if (token) void run(() => loadList());
   };
   elem('ModeLocal').onclick = () => changeMode('local');
   elem('ModeGitHub').onclick = () => changeMode('github');
+  elem('FilesToggle').onclick = () => showFileTree(!(compact.matches ? mobileFilesOpen : desktopFilesOpen));
+  elem('FilesShade').onclick = () => showFileTree(false, true);
+  elem('ViewEditor').onclick = () => showSurface('editor');
+  elem('ViewChat').onclick = () => showSurface('chat');
+  compact.addEventListener('change', () => { renderLayout(); refreshHighlight(); });
+  const prompts = [elem('Task'), elem('AgentTask')];
+  for (const prompt of prompts) prompt.addEventListener('input', () => resizeCodingPrompt(prompt));
+  if (typeof ResizeObserver === 'function') {
+    const observer = new ResizeObserver(entries => {
+      for (const entry of entries) {
+        if (entry.target === dialog) dialog.toggleAttribute('data-short', entry.contentRect.height < 500);
+      }
+      prompts.forEach(resizeCodingPrompt);
+    });
+    observer.observe(dialog);
+    observer.observe(elem('CodingChat'));
+  }
   elem('FolderOpen').onclick = () => elem('FolderInput').click();
   elem('ProjectZipOpen').onclick = () => elem('ProjectZipInput').click();
   elem('FolderInput').onchange = event => importProject(event.currentTarget, true);
@@ -719,7 +842,16 @@ export function initDevWorkspace({beforeOpen}) {
   };
   renderMode();
   setLocked(false);
-  dialog.addEventListener('close', () => clearTimeout(timer));
+  dialog.addEventListener('cancel', event => {
+    if (compact.matches && mobileFilesOpen && !elem('Workspace').hidden) {
+      event.preventDefault();
+      showFileTree(false, true);
+    }
+  });
+  dialog.addEventListener('close', () => {
+    clearTimeout(timer);
+    localAgent.close?.();
+  });
   elem('Connect').onsubmit = event => {
     event.preventDefault();
     void run(async () => {
@@ -731,7 +863,8 @@ export function initDevWorkspace({beforeOpen}) {
       setPreference('worker', elem('WorkerUrl').value.trim());
       elem('Token').value = '';
       renderMode();
-      elem('Task').focus();
+      if (compact.matches) showSurface('chat');
+      else elem('Task').focus();
     });
   };
   elem('Disconnect').onclick = () => {
@@ -745,6 +878,19 @@ export function initDevWorkspace({beforeOpen}) {
     renderRepository(metadata);
     if (metadata?.sha) notice('GitHub-Lesezugriff bestätigt · Basis-Commit ' + metadata.sha.slice(0, 12));
   });
+  elem('Diagnostics').onclick=()=>void run(async()=>{
+    const data=await request('/diagnostics');
+    const github=data.github||{};
+    const summary=[
+      data.worker?.persistence==='ready'?'Auftragsspeicher erreichbar':'Auftragsspeicher ungeprüft',
+      github.read==='readable'?'GitHub-Lesezugriff bestätigt':github.error||'GitHub-Lesezugriff ungeprüft',
+      github.workflow==='active'?'Testworkflow aktiv':'Status des Testworkflows: '+(github.workflow==='inactive'?'inaktiv':'ungeprüft'),
+      github.requiredTestStatus==='required'?'Pflichtcheck eingerichtet':
+        github.requiredTestStatus==='missing'?'Pflichtcheck hotteai/isolated-tests fehlt':'Pflichtcheck ungeprüft',
+      github.freeActions===true?'Kostenfreie Actions freigegeben':'Freigabe für kostenfreie Actions ausstehend'
+    ];
+    notice(summary.join(' · '),github.read!=='readable'||github.requiredTestStatus!=='required');
+  });
   elem('Create').onsubmit = event => {
     event.preventDefault();
     const task = elem('Task').value.trim();
@@ -752,6 +898,7 @@ export function initDevWorkspace({beforeOpen}) {
     void run(async () => {
       const {job: created} = await request('', {method: 'POST', body: {task}});
       elem('Task').value = '';
+      resizeCodingPrompt(elem('Task'));
       selectJob(created.id);
       renderJob(created);
       await loadList();
