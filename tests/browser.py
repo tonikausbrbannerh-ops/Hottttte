@@ -131,6 +131,13 @@ class BrowserRegression(unittest.TestCase):
         }
         self.context.route('**/*', self.route)
         self.page = self.context.new_page()
+        session = self.context.new_cdp_session(self.page)
+        session.send('Network.emulateNetworkConditions', {
+            'offline': False,
+            'latency': 0,
+            'downloadThroughput': -1,
+            'uploadThroughput': -1,
+        })
         self.page.on('pageerror', lambda error: self.errors.append(error.message))
         self.page.set_default_timeout(5000)
 
