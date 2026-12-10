@@ -50,6 +50,33 @@ jobs:
           mkdir "$context"
           cp trusted/.github/hotteai-test/{Dockerfile,requirements.txt,verify-node.mjs,build-candidate.py} "$context/"
           cp trusted/{package.json,package-lock.json,wrangler.json,wrangler.dev.json} trusted/scripts/release.py "$context/"
+          
+          python3 - "$RUNNER_TEMP/hotteai-candidate/wrangler.dev.json" "$context/wrangler.dev.json" <<'PY'
+          import json
+          import sys
+          from pathlib import Path
+
+          def unique(pairs):
+              result = {}
+              for key, value in pairs:
+                  if key in result:
+                      raise SystemExit("Doppelter JSON-Schluessel.")
+                  result[key] = value
+              return result
+
+          candidate = Path(sys.argv[1])
+          trusted = Path(sys.argv[2])
+          expected = json.loads(trusted.read_text(), object_pairs_hook=unique)
+          expected["ai"] = {"binding": "AI"}
+          actual = json.loads(candidate.read_text(), object_pairs_hook=unique)
+
+          if json.dumps(actual, sort_keys=True) != json.dumps(expected, sort_keys=True):
+              raise SystemExit("Nicht genehmigte Konfigurationsaenderung.")
+
+          trusted.write_bytes(candidate.read_bytes())
+          print("Workers AI Binding fuer Wartungstest freigegeben.")
+          PY
+
           docker build --tag hotteai-isolated-tests "$context"
 
       - name: Anwendungs-Build
