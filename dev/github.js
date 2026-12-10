@@ -456,10 +456,10 @@ export class GitHub {
     }
 
     const current = await this.request(
-      `/commits/${sha}/status?per_page=100`
+      `/commits/${sha}/statuses?per_page=100`
     );
 
-    const verified = current.statuses?.find(
+    const verified = current.find(
       item => item.context === TEST_STATUS
     );
 
