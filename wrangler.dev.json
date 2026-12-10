@@ -2,6 +2,7 @@
   "name": "hotteai-development",
   "main": "dev-worker.js",
   "compatibility_date": "2026-12-09",
+  "compatibility_flags": ["fetch_redirect_error"],
   "workers_dev": true,
   "keep_vars": true,
   "durable_objects": {
