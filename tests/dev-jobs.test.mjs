@@ -690,3 +690,27 @@ test('quality review limits automatic correction attempts', async () => {
   assert.equal(dev.events.some(event=>event.type==='commit'),false);
 });
 
+
+test('provider retry hints are persisted without early retry and logged in the job', () => {
+  const now=100000;
+  const worker=Object.create(DevelopmentJobs.prototype);
+  worker.env={};worker.now=()=>now;
+  const job={phase:'coding',failures:0,logs:[],changes:[{path:'math.js',content:'export const answer = 1;'}]};
+  worker.onStepError(job,new CodingModelError('Groq: Anfragelimit erreicht.',{kind:'quota',retryable:true,retryAfter:120}));
+  assert.equal(job.phase,'coding');
+  assert.equal(job.nextAt,now+120000);
+  assert.equal(job.changes.length,1);
+  assert.match(job.logs.at(-1).message,/120 Sekunden/);
+});
+
+test('provider metadata is visible in development jobs without raw responses', async () => {
+  const worker=Object.create(DevelopmentJobs.prototype);
+  worker.env={};worker.now=()=>100000;
+  worker.askModel=async(_env,{onProviderEvent})=>{
+    onProviderEvent({provider:'Cerebras',model:'gpt-oss-120b',state:'success',httpStatus:200,totalTokens:123});
+    return {steps:['Plan']};
+  };
+  const job={logs:[]};
+  assert.deepEqual(await worker.modelFor(job)({},{}),{steps:['Plan']});
+  assert.match(job.logs[0].message,/Cerebras · gpt-oss-120b · success · HTTP 200 · Tokens 123/);
+});

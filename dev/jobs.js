@@ -162,6 +162,18 @@ export class DevelopmentJobs {
     job.logs=job.logs.slice(-90);
   }
 
+  modelFor(job) {
+    return (env,request)=>this.askModel(env,{...request,onProviderEvent:event=>{
+      const metadata=[event.provider,event.model,event.state];
+      if(Number.isInteger(event.httpStatus))metadata.push('HTTP '+event.httpStatus);
+      if(Number.isInteger(event.providerCode))metadata.push('Code '+event.providerCode);
+      if(Number.isFinite(event.retryAfter))metadata.push('Wartezeit '+event.retryAfter+' s');
+      if(Number.isSafeInteger(event.totalTokens))metadata.push('Tokens '+event.totalTokens);
+      if(event.skipped)metadata.push('übersprungen');
+      this.log(job,'Modell: '+metadata.join(' · '),event.state==='success'?'info':'warning');
+    }});
+  }
+
   move(job,phase,message) {
     job.phase=phase;
     job.nextAt=this.now();
@@ -399,8 +411,11 @@ export class DevelopmentJobs {
     if(error instanceof AgentOutputError)job.agentRetryHint=message;
     this.log(job,message,'error');
     if(retry&&job.failures<TRANSIENT_ATTEMPTS){
-      const providerDelay=Number(error.retryAfter)*1000||Math.max(0,Number(error.retryAt)-this.now())||0;
-      job.nextAt=this.now()+Math.max(Math.min(providerDelay,24*60*60_000),Math.min(90_000,3000*2**job.failures));
+      const providerDelay=Math.max(0,Number(error.retryAfter)*1000||0,Number(error.retryAt)-this.now()||0);
+      // A provider reset time is a lower bound, not a suggestion to retry early.
+      const delay=Math.max(providerDelay,Math.min(90_000,3000*2**job.failures),error.kind==='quota'?60_000:0);
+      job.nextAt=this.now()+delay;
+      if(error.kind==='quota'||error.kind==='upstream')this.log(job,'Zwischenstand gespeichert. Automatische Fortsetzung frühestens nach '+Math.ceil(delay/1000)+' Sekunden.','info');
       return;
     }
     job.resumePhase=phase;
@@ -422,7 +437,7 @@ export class DevelopmentJobs {
       case 'repairing': {
         const repair=job.phase==='repairing';
         const lessons=relevantLessons(await this.memory(),job.task,job.id);
-        const work=await planWork(this.env,this.git,{...job,lessons},this.askModel,repair);
+        const work=await planWork(this.env,this.git,{...job,lessons},this.modelFor(job),repair);
         if(work.sourceLookups){
           this.queueLookups(job,work);
           break;
@@ -487,7 +502,7 @@ export class DevelopmentJobs {
       await this.performQualityReview(job);
       return;
     }
-    const result=await codeFile(this.env,this.git,job,this.askModel);
+    const result=await codeFile(this.env,this.git,job,this.modelFor(job));
     if(result.sourceLookups){
       this.queueLookups(job,result);
       return;
@@ -537,7 +552,7 @@ export class DevelopmentJobs {
       return;
     }
     const path=job.changes[review.cursor].path;
-    const result=await reviewFile(this.env,this.git,job,this.askModel,path);
+    const result=await reviewFile(this.env,this.git,job,this.modelFor(job),path);
     if(result.sourceLookups){
       this.queueLookups(job,result);
       return;

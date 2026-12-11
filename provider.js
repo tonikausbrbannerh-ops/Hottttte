@@ -328,7 +328,7 @@ function checkCooldown(key, backend, now) {
   const hardQuota = match.status.state === 'quota_exhausted';
   const message = hardQuota ? match.status.message : backend.name + ': Wartezeit laut Anbieter läuft.';
   const status = publicStatus(backend, 'http', message, match.status, {
-    model: backend.model, state: hardQuota ? 'quota_exhausted' : 'cooldown', retryAt: match.until, httpStatus: null
+    model: backend.model, state: hardQuota ? 'quota_exhausted' : 'cooldown', retryAt: hardQuota ? match.status.retryAt : match.until, httpStatus: null
   });
   return providerError(match.responseStatus, message, {kind: 'http', providerStatus: status});
 }
@@ -337,7 +337,7 @@ export async function providerCooldown(backend, now = Date.now()) {
   return checkCooldown(await cooldownKey(backend), backend, now);
 }
 
-export async function providerJson(backend, url, options, {recordSuccessfulQuota = true, completionTokenBudget} = {}) {
+export async function providerJson(backend, url, options, {recordSuccessfulQuota = true, completionTokenBudget, defaultRateLimitMs = 0} = {}) {
   if (options.signal?.aborted) throw transportError(backend, options.signal);
   const credential = backend.key?.trim();
   if (backend.key && (!/^[\x21-\x7e]+$/.test(credential) || /['"]/.test(credential))) {
@@ -366,6 +366,12 @@ export async function providerJson(backend, url, options, {recordSuccessfulQuota
     } else void response.body?.cancel().catch(() => {});
     if (response.status === 429) rateLimitStatus(backend,response,status,data,now,completionTokenBudget);
     const error = httpError(backend, status, data);
+    // Only an actual rate-limit response gets the fallback delay. Do not turn
+    // exhausted credit or a hard quota into a fictional minute-based reset.
+    if (error.providerStatus.state === 'rate_limited' && !(status.retryAt > now) && defaultRateLimitMs > 0) {
+      error.providerStatus.retryAt = now + Math.min(defaultRateLimitMs, 300_000);
+      error.providerStatus.retryScope = quotaScope(backend,response);
+    }
     // Publish Retry-After across subrequests only when the restriction can apply beyond this request.
     if (transientStatuses.has(response.status) || error.providerStatus.state === 'quota_exhausted') {
       recordCooldown(key, backend, error.providerStatus, response, now);
