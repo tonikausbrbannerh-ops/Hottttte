@@ -67,7 +67,7 @@ test('planning checkpoints source commands and resumes with actual worktree sear
   assert.equal(opened.includes('notes/.env'), false);
 });
 
-test('coding uses the exact fetched lines, keeps legacy range reads, and rejects another tool round', async () => {
+test('coding uses the exact fetched lines, keeps legacy range reads, and accepts a bounded second tool round', async () => {
   const { git, job } = project({ 'worker.js': 'Header\r\nexport const version = 1;\r\nFooter' });
   job.work = [{ path: 'worker.js', instruction: 'Version ändern' }];
   const checkpoint = await codeFile({}, git, job, async () => ({
@@ -81,9 +81,9 @@ test('coding uses the exact fetched lines, keeps legacy range reads, and rejects
   assert.equal(coded.actions[0].newText, 'version = 2');
   assert.deepEqual((await codeFile({}, git, job, async () => ({ reads: [{ path: 'worker.js', start: 1, end: 2 }] }))).reads,
     [{ path: 'worker.js', start: 1, end: 2 }]);
-  await assert.rejects(codeFile({}, git, resumed, async () => ({
-    tools: [{ operation: 'list' }]
-  })), AgentOutputError);
+  const next=await codeFile({}, git, resumed, async () => ({tools: [{operation:'list'}]}));
+  assert.equal(next.sourceLookups[0].operation,'list');
+  assert.equal(next.sourceHistory[0].text,'export const version = 1;\r');
 });
 
 test('repository lookup validates tools before all reads, pages full metadata and bounds text search', async () => {

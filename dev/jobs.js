@@ -1,6 +1,6 @@
 import {GitHub} from './github.js';
 import {askCodingModel} from './models.js';
-import {AgentOutputError,codeFile,planWork,reviewFile} from './agent.js';
+import {AgentOutputError,codeFile,planWork,reviewFile,SOURCE_ROUNDS} from './agent.js';
 import {applyActions,fileContent,isEditable,projectDiff,projectIndex,projectZip,redactForModel,searchProject} from './project.js';
 import {addLesson,lessonFromJob,MAX_FEEDBACK_LENGTH,relevantLessons} from './memory.js';
 
@@ -167,6 +167,7 @@ export class DevelopmentJobs {
     job.nextAt=this.now();
     job.failures=0;
     job.error=null;
+    delete job.agentRetryHint;
     if(message)this.log(job,message);
   }
 
@@ -328,7 +329,7 @@ export class DevelopmentJobs {
         await this.removeArchive(job);
         job.paused=false;
         job.attempt=1;
-        delete job.sourceLookups;
+        this.clearSources(job);
         this.clearTest(job);
         this.move(job,action==='edit'?'committing':'restoring');
       }
@@ -395,6 +396,7 @@ export class DevelopmentJobs {
     const retry=error.retryable===true||error.transient===true||error.name==='TypeError';
     job.failures++;
     job.error=message;
+    if(error instanceof AgentOutputError)job.agentRetryHint=message;
     this.log(job,message,'error');
     if(retry&&job.failures<TRANSIENT_ATTEMPTS){
       const providerDelay=Number(error.retryAfter)*1000||Math.max(0,Number(error.retryAt)-this.now())||0;
@@ -422,10 +424,10 @@ export class DevelopmentJobs {
         const lessons=relevantLessons(await this.memory(),job.task,job.id);
         const work=await planWork(this.env,this.git,{...job,lessons},this.askModel,repair);
         if(work.sourceLookups){
-          this.queueLookups(job,work.sourceLookups);
+          this.queueLookups(job,work);
           break;
         }
-        delete job.sourceLookups;
+        this.clearSources(job);
         const steps=work.steps.map(step=>this.withoutSecrets(step));
         job.plan=repair?[...job.plan,...steps.map(step=>'Korrektur: '+step)].slice(-30):steps;
         job.work=work.files;
@@ -458,14 +460,25 @@ export class DevelopmentJobs {
     }
   }
 
-  queueLookups(job,lookups) {
-    if(job.sourceLookups?.length||!Array.isArray(lookups)||lookups.length<1||lookups.length>2){
+  clearSources(job) {
+    delete job.sourceLookups;
+    delete job.sourceHistory;
+    delete job.sourceRequests;
+    delete job.sourceRounds;
+  }
+
+  queueLookups(job,{sourceLookups:lookups,sourceHistory=[],sourceRequests=[]}) {
+    const rounds=job.sourceRounds??(job.sourceLookups?.length?1:0);
+    if(rounds>=SOURCE_ROUNDS||!Array.isArray(lookups)||lookups.length<1||lookups.length>2){
       throw new AgentOutputError('Das Modell hat das Limit für Quellcode-Abfragen erreicht.');
     }
     job.sourceLookups=lookups;
-    const description=lookups.map(request=>request.operation==='read'?request.path:
+    job.sourceHistory=sourceHistory;
+    job.sourceRequests=sourceRequests;
+    job.sourceRounds=rounds+1;
+    const description=lookups.map(request=>request.operation==='read'?request.path+':'+request.start+'-'+request.end:
       request.operation==='list'?'Dateiliste '+(request.prefix||'Repository'):'Suche '+request.query).join(' · ');
-    this.move(job,job.phase,'Quellkontext angefordert. '+description);
+    this.move(job,job.phase,'Quellkontext angefordert ('+job.sourceRounds+'/'+SOURCE_ROUNDS+'). '+description);
   }
 
   async performCode(job) {
@@ -476,12 +489,17 @@ export class DevelopmentJobs {
     }
     const result=await codeFile(this.env,this.git,job,this.askModel);
     if(result.sourceLookups){
-      this.queueLookups(job,result.sourceLookups);
+      this.queueLookups(job,result);
       return;
     }
     if(result.reads){
+      if(result.sourceHistory?.length){
+        job.sourceHistory=result.sourceHistory;
+        job.sourceRequests=result.sourceRequests;
+        delete job.sourceLookups;
+      }
       job.reads=result.reads;
-      job.readRounds++;
+      job.readRounds=(job.readRounds||0)+1;
       this.move(job,'coding');
       return;
     }
@@ -504,7 +522,7 @@ export class DevelopmentJobs {
       job.summary=[job.summary,summary].filter(Boolean).join('\n').slice(-6500);
       this.log(job,summary);
     }
-    delete job.sourceLookups;
+    this.clearSources(job);
     job.cursor++;
     job.reads=[];
     job.readRounds=0;
@@ -521,10 +539,10 @@ export class DevelopmentJobs {
     const path=job.changes[review.cursor].path;
     const result=await reviewFile(this.env,this.git,job,this.askModel,path);
     if(result.sourceLookups){
-      this.queueLookups(job,result.sourceLookups);
+      this.queueLookups(job,result);
       return;
     }
-    delete job.sourceLookups;
+    this.clearSources(job);
     this.log(job,'KI-Qualitätsprüfung '+path+': '+result.finding,result.verdict==='pass'?'info':'warning');
     if(result.verdict==='pass'){
       review.cursor++;
