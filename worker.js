@@ -642,6 +642,15 @@ async function answer(req,env,body,backends,{restored,checkpoint},progress){
     ],'plain',true);
     const review=visibleProviderText(check.message?.content).trim();
     notes.push(review?'KI-Gegenprüfung: '+review:'Gegenprüfung ohne Ergebnis.');
+    // If concrete errors are reported, request a corrected answer (only once)
+    if(review && !/KEINE AUFFÄLLIGKEITEN/i.test(review)){
+      const correction=await call([
+        {role:'system',content:reviewRules},
+        {role:'user',content:'Frage: '+originalUserText.slice(0,2500)+'\nAntwort: '+text.slice(0,7000)+'\nGegenprüfung: '+review+'\nRechenwerkzeug-Ergebnisse: '+savedCalculations(2500)}
+      ],'plain',true);
+      text=visibleProviderText(correction.message?.content);
+      notes.push('Korrektur nach Gegenprüfung durchgeführt.');
+    }
    }catch(error){notes.push('Gegenprüfung nicht abgeschlossen: '+error.message)}
   }
   if(!text.trim()&&result.message?.tool_calls?.length)notes.push('Werkzeuggrenze erreicht. Bitte Frage aufteilen.');
