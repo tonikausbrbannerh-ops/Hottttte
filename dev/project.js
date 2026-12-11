@@ -10,6 +10,7 @@ const MAX_INDEX_READS = 44;
 const MAX_SEARCH_READS = 44;
 const MAX_SOURCE_SEARCH_READS = 8;
 const MAX_SOURCE_LOOKUPS = 2;
+export const SOURCE_PAGE_CHARS = 4800;
 const SOURCE_LIST_PAGE = 24;
 const MAX_ZIP_BLOB_READS = 38;
 const MAX_ZIP_BYTES = 24 * MiB;
@@ -166,7 +167,14 @@ function summaryFor(path, text) {
   return [...symbols].join(', ');
 }
 
+// These directories hold historical copies, not the active application. Keep them
+// discoverable by explicit path or prefix, but prefer active files in broad searches.
+export function backupSourcePath(path) {
+  return /^(?:BASIS|ERSATZDATEIEN|OPTIONALE-BASIS[^/]*|NEU|dev-2)(?:\/|$)/iu.test(path);
+}
+
 function filePriority(path) {
+  if (backupSourcePath(path)) return 10;
   if (/^(?:README|package\.json|index\.html|sw\.js|worker\.js|math\.js|wrangler\.json)/u.test(path)) return 0;
   if (/^(?:dev\/|\.github\/|tests\/)|(?:\.test\.|-lock\.)/u.test(path)) return 2;
   return 1;
@@ -228,10 +236,12 @@ function readableSource(file) {
 }
 
 async function findInFiles(files, search, read, { maxReads, maxMatches, perFile, pathsFirst = true, index = new Map() }) {
-  const matchingPaths = files.map(file => file.path).filter(path => path.toLowerCase().includes(search));
+  const matchingPaths = files.map(file => file.path).filter(path => path.toLowerCase().includes(search))
+    .sort((a,b) => Number(backupSourcePath(a)) - Number(backupSourcePath(b)));
   const paths = matchingPaths.slice(0, maxMatches).map(path => ({ path }));
   const relevance = file => file.path.toLowerCase().includes(search) ? 2 : Number(index.get(file.path)?.includes(search) || false);
-  const readable = files.filter(readableSource).sort((a, b) => relevance(b) - relevance(a));
+  const readable = files.filter(readableSource).sort((a, b) =>
+    Number(backupSourcePath(a.path)) - Number(backupSourcePath(b.path)) || relevance(b) - relevance(a));
   const results = await batches(readable.slice(0, maxReads), async ({ path }) => {
     try {
       const lines = (await read(path)).split(/\r?\n/u);
@@ -267,12 +277,13 @@ export async function searchProject(git, base, changes, query) {
 
 function sourceLookup(request) {
   if (request?.operation === 'read') {
-    const { path, start, end } = request;
+    const { path, start, end, startColumn = 1 } = request;
     if (!isSafePath(path) || isPrivatePath(path) || !Number.isSafeInteger(start) || !Number.isSafeInteger(end) ||
-        start < 1 || end < start || end - start >= 150 || end > 300_000) {
+        start < 1 || end < start || end - start >= 150 || end > 300_000 ||
+        !Number.isSafeInteger(startColumn) || startColumn < 1 || startColumn > MAX_FILE_BYTES + 1) {
       throw new ProjectError('Der Dateipfad oder Zeilenbereich ist für den Quellcodezugriff ungültig.');
     }
-    return { operation: 'read', path, start, end };
+    return { operation: 'read', path, start, end, ...(startColumn !== 1 && { startColumn }) };
   }
   if (request?.operation !== 'search' && request?.operation !== 'list') {
     throw new ProjectError('Unbekanntes Quellcodewerkzeug.');
@@ -301,6 +312,41 @@ export function validateSourceLookups(requests) {
   return requests.map(sourceLookup);
 }
 
+// Character columns are one-based UTF-16 offsets; endColumn is exclusive.
+// A normal page ends at a complete line. Very long lines can be paged without
+// silently dropping their remainder or splitting a surrogate pair.
+export function sourcePage(content, start, end, startColumn = 1, limit = SOURCE_PAGE_CHARS) {
+  const lines = content.split('\n');
+  const lineCount = lines.length;
+  if (start > lineCount || startColumn > lines[start - 1].length + 1) return { lineCount, unavailable: true };
+  const last = Math.min(end, lineCount);
+  const parts = [];
+  let length = 0;
+  let actualEnd = start;
+  const continuation = (nextStart, nextColumn = 1, endColumn) => ({
+    start, end: actualEnd, lineCount, text: parts.join('\n'), truncated: true,
+    requestedEnd: end, nextStart, ...(startColumn !== 1 && { startColumn }),
+    ...(nextColumn !== 1 && { nextColumn }), ...(endColumn !== undefined && { endColumn })
+  });
+  for (let n = start; n <= last; n++) {
+    const offset = n === start ? startColumn - 1 : 0;
+    const line = lines[n - 1].slice(offset);
+    const separator = parts.length ? 1 : 0;
+    if (length + separator + line.length > limit) {
+      if (parts.length) return continuation(n);
+      let cut = limit;
+      if (/[\uD800-\uDBFF]/u.test(line[cut - 1] || '') && /[\uDC00-\uDFFF]/u.test(line[cut] || '')) cut--;
+      parts.push(line.slice(0, cut));
+      return continuation(n, offset + cut + 1, offset + cut + 1);
+    }
+    parts.push(line);
+    length += separator + line.length;
+    actualEnd = n;
+  }
+  return { start, end: last, lineCount, text: parts.join('\n'), truncated: false,
+    ...(startColumn !== 1 && { startColumn }) };
+}
+
 export async function lookupProjectSource(git, base, changes, requests, { index = [], redact } = {}) {
   const calls = validateSourceLookups(requests);
   const files = workingFiles(base, changes);
@@ -311,17 +357,12 @@ export async function lookupProjectSource(git, base, changes, requests, { index 
     if (!cache.has(path)) cache.set(path, fileContent(git, base, changes, path).then(sanitize));
     return cache.get(path);
   };
-  const lookup = async ({ operation, path, start, end, prefix, query, offset }) => {
+  const lookup = async ({ operation, path, start, end, startColumn, prefix, query, offset }) => {
     if (operation === 'read') {
       const file = files.get(path);
       if (!file || !readableSource(file)) return { operation, path, unavailable: true };
       try {
-        const lines = (await read(path)).split('\n');
-        if (start > lines.length) return { operation, path, lineCount: lines.length, unavailable: true };
-        const text = lines.slice(start - 1, end).join('\n');
-        return { operation, path, start, end: Math.min(end, lines.length), lineCount: lines.length,
-          text: text.slice(0, 1900), truncated: text.length > 1900
-        };
+        return { operation, path, ...sourcePage(await read(path), start, end, startColumn) };
       } catch (error) {
         if (error instanceof ProjectError && [404, 413, 415].includes(error.status)) return { operation, path, unavailable: true };
         throw error;
@@ -527,6 +568,23 @@ function patchFile(path, original, before, after) {
     position = end;
   }
   return header.join('');
+}
+
+// The reviewer receives the actual staged diff, not a relevance guess over the
+// entire file. Redact each source before diffing, including multiline secrets.
+export async function reviewEvidence(git, base, change, redact, limit = SOURCE_PAGE_CHARS) {
+  const original = base.files.find(file => file.path === change.path);
+  let before;
+  try { before = original ? redact(await textBlob(git, original), true) : null; }
+  catch (error) {
+    if (change.content !== null || ![413, 415].includes(error.status)) throw error;
+    return { path: change.path, unavailable: true, reason: 'Nicht als Text prüfbare Löschung' };
+  }
+  const after = change.content === null ? null : redact(change.content, true);
+  const diff = patchFile(change.path, original, before, after);
+  if (diff.length <= limit) return { path: change.path, diff, truncated: false };
+  const page = sourcePage(diff, 1, diff.split('\n').length, 1, limit);
+  return { path: change.path, diff: page.text, truncated: true, diffLineCount: page.lineCount };
 }
 
 export async function projectDiff(git, base, changes) {
