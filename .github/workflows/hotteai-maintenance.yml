@@ -11,7 +11,7 @@ permissions:
 jobs:
   maintenance:
     name: Isolierte Wartungspruefung
-    if: github.event.pull_request.number == 20 && github.event.pull_request.head.repo.full_name == github.repository
+    if: github.event.pull_request.number == 21 && github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-24.04
     timeout-minutes: 12
 
@@ -45,6 +45,7 @@ jobs:
           git -C candidate show HEAD:tests/dev-jobs.test.mjs > "$RUNNER_TEMP/reviewed-tests/dev-jobs.test.mjs"
           git -C candidate show HEAD:tests/dev-agent.test.mjs > "$RUNNER_TEMP/reviewed-tests/dev-agent.test.mjs"
           git -C candidate show HEAD:tests/dev-source-hotfix.test.mjs > "$RUNNER_TEMP/reviewed-tests/dev-source-hotfix.test.mjs"
+          git -C candidate show HEAD:tests/dev-github.test.mjs > "$RUNNER_TEMP/reviewed-tests/dev-github.test.mjs"
           git -C candidate show HEAD:tests/coding-models.test.mjs > "$RUNNER_TEMP/reviewed-tests/coding-models.test.mjs"
       - name: Testumgebung bauen
         shell: bash
