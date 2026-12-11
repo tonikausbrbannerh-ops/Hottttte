@@ -1,0 +1,13 @@
+test_blocks_traversal_private_files_and_type_conflicts (test_service.ArchiveTests.test_blocks_traversal_private_files_and_type_conflicts) ... ok
+test_blocks_unix_symlink_entry (test_service.ArchiveTests.test_blocks_unix_symlink_entry) ... ok
+test_does_not_run_arbitrary_package_scripts (test_service.ArchiveTests.test_does_not_run_arbitrary_package_scripts) ... ok
+test_exact_bytes_and_test_discovery (test_service.ArchiveTests.test_exact_bytes_and_test_discovery) ... ok
+test_origin_and_token_before_archive_or_runner (test_service.HttpTests.test_origin_and_token_before_archive_or_runner) ... ok
+test_real_docker_isolation_assertions_and_zero_runs (test_service.HttpTests.test_real_docker_isolation_assertions_and_zero_runs) ... skipped 'Run with pinned local Docker image and HOTTEAI_TEST_DOCKER=1.'
+test_pass_requires_bound_completion_exit_and_executed_count (test_service.SummaryTests.test_pass_requires_bound_completion_exit_and_executed_count) ... ok
+test_redacts_credentials_from_real_diagnostics (test_service.SummaryTests.test_redacts_credentials_from_real_diagnostics) ... ok
+
+----------------------------------------------------------------------
+Ran 8 tests in 0.518s
+
+OK (skipped=1)

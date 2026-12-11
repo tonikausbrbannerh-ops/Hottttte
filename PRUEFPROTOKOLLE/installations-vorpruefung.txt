@@ -1,0 +1,22 @@
+Repository: /tmp/hotte-v5-install 
+Branch: wartung/version-5 
+HEAD: cbb768f7caac03224cafe70c83dcd9efa837a69a
+Vorgesehen: dev/agent.js
+Vorgesehen: dev/jobs.js
+Vorgesehen: dev/memory.js
+Vorgesehen: dev/models.js
+Vorgesehen: dev-ui.js
+Vorgesehen: tests/dev-agent.test.mjs
+Vorgesehen: tests/dev-jobs.test.mjs
+Vorgesehen: tests/cloudflare-coding.test.mjs
+Vorgesehen: index.html
+Vorgesehen: math.js
+Vorgesehen: sw.js
+Vorgesehen: package.json
+Vorgesehen: package-lock.json
+Vorgesehen: README.md
+Vorgesehen: CHANGELOG.md
+Vorgesehen: LIMITS.md
+Vorgesehen: INSTALLATION-IPHONE.md
+Vorgesehen: docs/development-intelligence.md
+Vorprüfung erfolgreich. Es wurde nichts verändert. Zum Einspielen denselben Befehl mit --apply ausführen.

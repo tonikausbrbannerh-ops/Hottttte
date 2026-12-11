@@ -1,0 +1,151 @@
+HOTTEAI VERSION 5.0.0 – INTELLIGENCE EDITION
+============================================
+Geprüfter Wartungskandidat. Dieses ZIP ist ein Update-Paket, kein bereits
+gebautes vollständiges App-Release und kein automatisches Deployment.
+Ziel: HotteAI versteht vollständige Aufträge, ermittelt Erfolgskriterien,
+recherchiert Quellen, prüft Änderungen mit Quellbelegen, korrigiert konkrete
+Mängel und lernt aus Rückmeldungen. Modellgewichte bleiben unverändert.
+
+1. DATEIEN UND ORDNER
+---------------------
+ERSATZDATEIEN enthält 17 vollständige Dateien. Die Pfade darin entsprechen
+den Git-Pfaden im Repository; die jeweiligen bisherigen Dateien ersetzen:
+
+  dev/agent.js
+  dev/jobs.js
+  dev/memory.js
+  dev/models.js
+  dev-ui.js
+  tests/dev-agent.test.mjs
+  tests/dev-jobs.test.mjs
+  tests/cloudflare-coding.test.mjs
+  index.html
+  math.js
+  sw.js
+  package.json
+  package-lock.json
+  README.md
+  CHANGELOG.md
+  LIMITS.md
+  INSTALLATION-IPHONE.md
+
+NEU/docs/development-intelligence.md -> docs/development-intelligence.md.
+Wenn das frühere Intelligenz-Update schon installiert ist, wird nur dessen
+bekannte Dokumentationsfassung ersetzt. Historische Prüfberichte und ggf.
+vorhandene ältere mathematische Dokumentation bleiben unverändert.
+
+BASIS, OPTIONALE-BASIS und OPTIONALE-BASIS-VORUPDATE sind Vergleichsstände.
+PRUEFPROTOKOLLE enthält lokale Prüfergebnisse. SHA256.json und update.py
+gehören zur Installation. Diese Ordner, die Patch-Datei und das ZIP NICHT
+in GitHub committen. Die Patch-Datei ist eine Alternative, nicht zusätzlich
+anwenden. Die bisherigen beiden Patches sind bereits im Update enthalten.
+
+Nur die Version-5-Dateien verwenden, nicht das ältere Intelligenz-Update.
+Der aktuelle Live-Stand ist nicht abrufbar; die Basis ist aus dem zuletzt
+bereitgestellten Release und den bisherigen Patches rekonstruiert. Die
+Vorprüfung ist deshalb verbindlich, auch für die Versionsdateien. Sie
+akzeptiert bekannte Varianten und bricht bei unbekannten Änderungen ab.
+
+2. INSTALLATION IM CODESPACE (EMPFOHLEN)
+----------------------------------------
+https://github.com/tonikausbrbannerh-ops/Hottttte
+Code > Codespaces > Codespace für main öffnen oder erstellen.
+HotteAI-Version-5.zip in den Repository-Stamm hochladen. Im Terminal:
+
+    git status --short
+    git switch main
+    git pull --ff-only
+    git switch -c wartung/version-5
+    unzip HotteAI-Version-5.zip
+    python3 HotteAI-Version-5/update.py
+
+Bei vorhandenen lokalen Änderungen erst sichern, nicht blind überschreiben.
+Falls der Branchname schon existiert, einen neuen eindeutigen Namen wählen.
+Wenn die Vorprüfung ABBRUCH meldet, nicht weitermachen. Sende den Diff oder
+die abweichenden Dateien ohne Zugangsdaten zur Prüfung.
+Wenn die Vorprüfung erfolgreich ist:
+
+    python3 HotteAI-Version-5/update.py --apply
+    git diff --check
+    npm test
+    python3 scripts/release.py pages
+    git diff --stat
+    git diff
+
+Die Installation prüft die Paket-Prüfsummen und bekannte Ausgangsdateien,
+ändert nur lokale Dateien und erstellt keine Commits, Pushes oder Merges.
+Die Prüfsummen erkennen Beschädigungen, sind keine digitale Signatur.
+Erst wenn Tests und Diff stimmen:
+
+    git add dev/agent.js dev/jobs.js dev/memory.js dev/models.js dev-ui.js tests/dev-agent.test.mjs tests/dev-jobs.test.mjs tests/cloudflare-coding.test.mjs index.html math.js sw.js package.json package-lock.json README.md CHANGELOG.md LIMITS.md INSTALLATION-IPHONE.md docs/development-intelligence.md
+    git commit -m "HotteAI 5.0.0 Intelligence Edition"
+    git push -u origin HEAD
+    gh pr create --base main --title "HotteAI 5.0.0 Intelligence Edition" --body "Manuelles Version-5-Update: Planung, Quellen, Qualitätsprüfung, Lernfeedback und konsistente Release-Version. Freigabe nach unabhängigen Wartungstests."
+
+Wenn gh nicht autorisiert ist, den PR im GitHub-Browser erstellen.
+Nicht git add . benutzen: Das Installationspaket liegt eventuell im Ordner.
+
+3. WARTUNGSTEST NUR FÜR DEN TATSÄCHLICHEN PULL REQUEST
+-----------------------------------------------------
+Im selben Branch nach dem ersten Commit und Anlegen des PRs:
+
+    PR=$(gh pr view --json number --jq .number)
+    python3 HotteAI-Version-5/update.py --maintenance-pr "$PR"
+    python3 HotteAI-Version-5/update.py --maintenance-pr "$PR" --apply
+    git diff --check
+    git diff -- .github/workflows/hotteai-maintenance.yml
+    git add .github/workflows/hotteai-maintenance.yml
+    git commit -m "Run reviewed maintenance tests for version 5"
+    git push
+
+Wenn gh nicht verfügbar ist, "$PR" durch die echte Nummer des neu angelegten
+PRs ersetzen. Bei unbekanntem Workflow-Aufbau bricht das Skript ab.
+Es aktualisiert nur die PR-Nummer und die ausdrücklich geprüften Test-Overlays.
+Der unabhängige Entwicklungsworkflow und die Isolation bleiben unverändert.
+GitHub Actions: https://github.com/tonikausbrbannerh-ops/Hottttte/actions
+Pull Requests: https://github.com/tonikausbrbannerh-ops/Hottttte/pulls
+Der Wartungslauf muss wirklich erfolgreich sein, nicht übersprungen.
+Nur nach grünem Build, Node- und Browser-Lauf und geprüftem Diff freigeben.
+Falls der erforderliche Status für diesen manuellen Wartungs-PR fehlt,
+ist eine gesonderte, kontrollierte Administratorfreigabe erforderlich.
+Den Schutz von main nicht dauerhaft entfernen. Kein automatischer Merge.
+
+4. NACH DEM MERGE
+------------------
+Erfolgreiche Cloudflare-Deployments von hotteai-05d1 und
+hotteai-development sowie GitHub Pages kontrollieren. Auf dem iPhone in
+Einstellungen & Modelle > Versionen > Versionen prüfen > App aktualisieren.
+Frontend und beide Worker sollen 5.0.0 melden; keine Secrets neu setzen.
+Bei abweichenden Versionen zuerst den fehlenden Deploy prüfen.
+
+NEUEN Entwicklungsauftrag starten:
+Erstelle docs/quality-check.md. Dokumentiere fünf korrekte Beispiele der
+öffentlichen Funktion calculate aus math.js, einschließlich Dezimalkomma,
+Bruch und Division durch null. Lies die Implementierung, prüfe die Beispiele
+und verändere keine anderen Dateien. Warte nach den isolierten Tests auf
+meine Freigabe.
+
+Kontrolliere Plan, Quellkontext, KI-Qualitätsprüfung, gegebenenfalls
+Selbstkorrektur, echte Regressionstests und Freigabe. Inhalt und Diff
+zusätzlich manuell prüfen. Reale Modellkontingente können erschöpft sein.
+
+5. PRÜFSTATUS UND GRENZEN
+-------------------------
+154/154 Node-Tests bestanden. Auch die lokale Wiederholung mit dem
+bestehenden Node-Prüfläufer und auf das Testverzeichnis angepassten
+Dateisystem-Berechtigungen bestand 154/154. Alle 59 JavaScript/MJS-Dateien,
+20 Python-Dateien und fünf JSON/Manifest-Dateien der rekonstruierten Basis
+wurden syntaktisch geprüft. Der Pages-Build mit synchronisierten
+Versionsmarkierungen lief erfolgreich. 22/22 Tests des optionalen
+Sprachdiensts bestanden. Sieben von acht Testdiensttests bestanden;
+der echte Docker-Test wurde mangels Docker übersprungen. Browserprobe
+blockiert durch ERR_BLOCKED_BY_ADMINISTRATOR beim lokalen Testserver.
+Der vollständige Worker-Build ist hier mangels Wrangler nicht bestätigt.
+GitHub muss die Browser- und Build-Tests unabhängig ausführen.
+Reale KI-Anbieter und aktueller GitHub-HEAD sind nicht verifiziert.
+
+Die Qualitätssicherung mit Quellzitaten prüft, dass die zitierten Stellen
+im übermittelten Kontext vorhanden waren. Sie ist kein Beweis für jede
+fachliche Schlussfolgerung und keine Ausführung individueller Funktionstests.
+Eine vollständige manuelle Prüfung jeder Zeile des unveränderten
+Altbestands ist nicht erfolgt. Keine Garantie für Fehlerfreiheit.
