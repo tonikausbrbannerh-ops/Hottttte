@@ -120,3 +120,124 @@ test('protected development files may be read, but cannot become an editable pla
     return {steps:['Bearbeiten'],files:[{path:'dev/agent.js',instruction:'Nicht erlaubt'}]};
   }),/keinen gültigen Entwicklungsplan/);
 });
+
+test('large source requests describe the actual delivered lines and can be continued without loss',async()=>{
+  const lines=Array.from({length:110},(_,i)=>'line '+(i+1)+' '+ 'x'.repeat(100));
+  const {git,job}=fixture({'worker.js':lines.join('\n')});
+  const {lookupProjectSource,SOURCE_PAGE_CHARS}=await import('../dev/project.js');
+  const chunks=[];
+  let request=read('worker.js',1,110);
+  for(let i=0;i<5;i++){
+    const [page]=await lookupProjectSource(git,job.base,[],[request]);
+    assert.ok(page.text.length<=SOURCE_PAGE_CHARS);
+    assert.equal(page.text,lines.slice(page.start-1,page.end).join('\n'));
+    chunks.push(page.text);
+    if(!page.truncated)break;
+    assert.equal(page.nextStart,page.end+1);
+    assert.equal(page.requestedEnd,110);
+    request=read('worker.js',page.nextStart,page.requestedEnd);
+  }
+  assert.equal(chunks.join('\n'),lines.join('\n'));
+});
+
+test('oversized individual lines have lossless column continuation without splitting emoji',async()=>{
+  const {sourcePage,SOURCE_PAGE_CHARS,validateSourceLookups}=await import('../dev/project.js');
+  const line='a'.repeat(SOURCE_PAGE_CHARS-1)+'😀'+'b'.repeat(5300);
+  const chunks=[];
+  let column=1;
+  for(let i=0;i<4;i++){
+    const page=sourcePage(line,1,1,column);
+    chunks.push(page.text);
+    if(!page.truncated)break;
+    assert.equal(page.nextStart,1);
+    assert.equal(page.nextColumn,page.endColumn);
+    assert.ok(page.nextColumn>column);
+    assert.doesNotMatch(page.text,/[\uD800-\uDFFF]/u);
+    const [validated]=validateSourceLookups([{...read('worker.js'),startColumn:page.nextColumn}]);
+    column=validated.startColumn;
+  }
+  assert.equal(chunks.join(''),line);
+  assert.throws(()=>validateSourceLookups([{...read('worker.js'),startColumn:0}]),{status:400});
+});
+
+test('overlapping read requests advance to the first uncovered line',async()=>{
+  const {git,job,worker}=fixture({'math.js':Array.from({length:10},(_,i)=>'line '+(i+1)).join('\n')});
+  worker.queueLookups(job,await planWork({},git,job,async()=>({tools:[read('math.js',1,5)]})));
+  const next=await planWork({},git,job,async()=>({tools:[read('math.js',3,8)]}));
+  assert.deepEqual(next.sourceLookups,[read('math.js',6,8)]);
+});
+
+test('active application sources rank ahead of archived copies but explicit archive lookup works',async()=>{
+  const {lookupProjectSource,projectIndex}=await import('../dev/project.js');
+  const entries=Object.fromEntries(Array.from({length:10},(_,i)=>['BASIS/archive-'+i+'/worker.js','const chatRules = "old";']));
+  entries['worker.js']='const chatRules = "active";';
+  const {git,job}=fixture(entries);
+  const [result]=await lookupProjectSource(git,job.base,[],[{operation:'search',query:'chatRules'}]);
+  assert.equal(result.matches[0].path,'worker.js');
+  const [archive]=await lookupProjectSource(git,job.base,[],[{operation:'search',prefix:'BASIS',query:'chatRules'}]);
+  assert.ok(archive.matches.every(item=>item.path.startsWith('BASIS/')));
+  const index=await projectIndex(git,job.base);
+  assert.ok(index.files.some(item=>item.path==='worker.js'));
+});
+
+test('review sees the exact staged modification even late in a long file and redacts both versions',async()=>{
+  const secret='fixture-review-secret-123456';
+  const old=Array.from({length:700},(_,i)=>'// irrelevant '+i+' '+ 'x'.repeat(80));
+  old[258]='const chatRules = "old '+secret+'";';
+  const {git,job}=fixture({'worker.js':old.join('\n')});
+  job.task='Verbessere chatRules in Zeile 259.';
+  const after=[...old];after[258]='const chatRules = "new";';
+  job.changes=[{path:'worker.js',content:after.join('\n')}];
+  const result=await reviewFile({APP_TOKEN:secret},git,job,async(_env,{input})=>{
+    assert.match(input.changeEvidence.diff,/-const chatRules = "old \[entfernt\]";/);
+    assert.match(input.changeEvidence.diff,/\+const chatRules = "new";/);
+    assert.equal(input.changeEvidence.truncated,false);
+    assert.ok(input.current.lines.some(([n,text])=>n===259&&text===after[258]));
+    assert.doesNotMatch(JSON.stringify(input),new RegExp(secret));
+    return {verdict:'pass',finding:'Änderung sichtbar.'};
+  },'worker.js');
+  assert.equal(result.verdict,'pass');
+});
+
+test('uncertain review with a known truncated source automatically requests its continuation, never passes',async()=>{
+  const text=Array.from({length:120},(_,i)=>'// line '+i+' '+'x'.repeat(100)).join('\n');
+  const {git,job,worker}=fixture({'worker.js':text});
+  job.changes=[{path:'worker.js',content:text+'\nconst changed = true;'}];
+  job.phase='coding';
+  const first=await reviewFile({},git,job,async()=>({tools:[read('worker.js',1,120)]}),'worker.js');
+  worker.queueLookups(job,first);
+  const next=await reviewFile({},git,job,async(_env,{input})=>{
+    assert.equal(input.sources[0].truncated,true);
+    return {verdict:'uncertain',finding:'Rest des Ausschnitts fehlt.'};
+  },'worker.js');
+  assert.equal(next.verdict,undefined);
+  assert.equal(next.sourceLookups[0].start,next.sourceHistory[0].nextStart);
+  worker.queueLookups(job,next);
+  job.sourceRounds=SOURCE_ROUNDS;
+  const exhausted=await reviewFile({},git,job,async()=>({verdict:'uncertain',finding:'Weiterhin unklar.'}),'worker.js');
+  assert.equal(exhausted.verdict,'uncertain');
+});
+
+test('sanitized pending source cache survives a provider interruption and is cleared by a new lookup',async()=>{
+  const {cacheSourceLookups}=await import('../dev/agent.js');
+  const secret='fixture-cached-secret-1234';
+  const {git,job,worker,opened}=fixture({'math.js':'const x = "'+secret+'";'});
+  job.sourceLookups=[read('math.js')];job.sourceRounds=1;
+  const env={APP_TOKEN:secret};
+  await cacheSourceLookups(env,git,job);
+  const checkpoint=structuredClone(job);
+  assert.doesNotMatch(JSON.stringify(checkpoint.sourceFetched),new RegExp(secret));
+  assert.equal(opened.length,1);
+  await assert.rejects(planWork(env,git,checkpoint,async()=>{throw Error('rate limit');}),/rate limit/);
+  assert.equal(opened.length,1);
+  const next=await planWork(env,git,checkpoint,async(_env,{input})=>{
+    assert.match(input.sources[0].text,/\[entfernt\]/);
+    return {tools:[{operation:'list'}]};
+  });
+  assert.equal(opened.length,1);
+  worker.queueLookups(checkpoint,next);
+  assert.equal(checkpoint.sourceFetched,undefined);
+  await cacheSourceLookups(env,git,checkpoint);
+  worker.clearSources(checkpoint);
+  assert.equal(checkpoint.sourceFetched,undefined);
+});

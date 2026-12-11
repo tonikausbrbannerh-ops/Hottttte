@@ -1,6 +1,6 @@
 import {GitHub} from './github.js';
 import {askCodingModel} from './models.js';
-import {AgentOutputError,codeFile,planWork,reviewFile,SOURCE_ROUNDS} from './agent.js';
+import {AgentOutputError,cacheSourceLookups,codeFile,planWork,reviewFile,SOURCE_ROUNDS} from './agent.js';
 import {applyActions,fileContent,isEditable,projectDiff,projectIndex,projectZip,redactForModel,searchProject} from './project.js';
 import {addLesson,lessonFromJob,MAX_FEEDBACK_LENGTH,relevantLessons} from './memory.js';
 
@@ -424,6 +424,11 @@ export class DevelopmentJobs {
   }
 
   async step(job) {
+    // Fetch on the persisted job, not the planning copy: a provider cooldown
+    // must not discard successful reads. The existing final save persists them.
+    if(['planning','repairing','coding'].includes(job.phase)&&job.sourceLookups?.length){
+      await cacheSourceLookups(this.env,this.git,job);
+    }
     switch(job.phase){
       case 'queued':
         job.base=await this.git.snapshot();
@@ -477,6 +482,7 @@ export class DevelopmentJobs {
 
   clearSources(job) {
     delete job.sourceLookups;
+    delete job.sourceFetched;
     delete job.sourceHistory;
     delete job.sourceRequests;
     delete job.sourceRounds;
@@ -488,6 +494,7 @@ export class DevelopmentJobs {
       throw new AgentOutputError('Das Modell hat das Limit für Quellcode-Abfragen erreicht.');
     }
     job.sourceLookups=lookups;
+    delete job.sourceFetched;
     job.sourceHistory=sourceHistory;
     job.sourceRequests=sourceRequests;
     job.sourceRounds=rounds+1;
@@ -512,6 +519,7 @@ export class DevelopmentJobs {
         job.sourceHistory=result.sourceHistory;
         job.sourceRequests=result.sourceRequests;
         delete job.sourceLookups;
+        delete job.sourceFetched;
       }
       job.reads=result.reads;
       job.readRounds=(job.readRounds||0)+1;
