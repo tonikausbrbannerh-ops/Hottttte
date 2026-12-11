@@ -1,0 +1,32 @@
+Repository: /tmp/hotte-v5-install 
+Branch: wartung/version-5 
+HEAD: 2f39f1ce626fda82f6a33b3812ac4a0a5edbfab3
+Vorgesehen: .github/workflows/hotteai-maintenance.yml
+Vorprüfung erfolgreich. Es wurde nichts verändert. Zum Einspielen denselben Befehl mit --apply ausführen.
+Repository: /tmp/hotte-v5-install 
+Branch: wartung/version-5 
+HEAD: 2f39f1ce626fda82f6a33b3812ac4a0a5edbfab3
+Vorgesehen: .github/workflows/hotteai-maintenance.yml
+HotteAI 5.0.0 lokal eingespielt. Jetzt git diff --check und git diff prüfen. Kein Commit, Push oder Merge erfolgt.
+diff --git a/.github/workflows/hotteai-maintenance.yml b/.github/workflows/hotteai-maintenance.yml
+index 5c64eb9..0b1b4f0 100644
+--- a/.github/workflows/hotteai-maintenance.yml
++++ b/.github/workflows/hotteai-maintenance.yml
+@@ -11,7 +11,7 @@ permissions:
+ jobs:
+   maintenance:
+     name: Isolierte Wartungspruefung
+-    if: github.event.pull_request.number == 15 && github.event.pull_request.head.repo.full_name == github.repository
++    if: github.event.pull_request.number == 99 && github.event.pull_request.head.repo.full_name == github.repository
+     runs-on: ubuntu-24.04
+     timeout-minutes: 12
+ 
+@@ -42,6 +42,8 @@ jobs:
+           chmod -R a+rX "$RUNNER_TEMP/hotteai-candidate"
+           cp -a trusted/tests "$RUNNER_TEMP/reviewed-tests"
+           git -C candidate show HEAD:tests/cloudflare-coding.test.mjs > "$RUNNER_TEMP/reviewed-tests/cloudflare-coding.test.mjs"
++          git -C candidate show HEAD:tests/dev-agent.test.mjs > "$RUNNER_TEMP/reviewed-tests/dev-agent.test.mjs"
++          git -C candidate show HEAD:tests/dev-jobs.test.mjs > "$RUNNER_TEMP/reviewed-tests/dev-jobs.test.mjs"
+ 
+       - name: Testumgebung bauen
+         shell: bash

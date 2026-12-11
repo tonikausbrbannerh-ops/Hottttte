@@ -1,0 +1,13 @@
+Repository: /tmp/hotte-v5-conflict 
+Branch: wartung/version-5 
+HEAD: a16eff9caf384e62b7f09cc52cbbae2e25b6c7ba
+--- bekannte Basis/dev/models.js
+
++++ aktueller Stand/dev/models.js
+
+@@ -290 +290,3 @@
+
+ }
++
++// unknown local change
+ABBRUCH OHNE DATEIÄNDERUNGEN: unbekannter Ausgangsstand in dev/models.js. Sende diese aktuellen Dateien bzw. den angezeigten Diff. Nicht blind überschreiben.

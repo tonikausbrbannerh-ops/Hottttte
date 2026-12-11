@@ -1,0 +1,69 @@
+HOTTEAI 5.0.0 – ABSCHLUSSPRÜFUNG (lokaler Wartungskandidat)
+
+Grundlage: HotteAI-d5fd9318cccd.zip, bisheriger Qualitätsprüfungs-Patch,
+Intelligenz-Update und bekannte Basisvarianten. Live-GitHub-HEAD nicht abrufbar.
+Das ursprüngliche Update-Archiv bestand die ZIP- und SHA256-Prüfung aller
+33 manifestierten Dateien. Der rekonstruierte Kandidat enthält 114
+versionierte bzw. vorgesehene Dateien. 17 Dateien werden ersetzt, eine ergänzt.
+Die Vorprüfung schützt unbekannte Änderungen in den zu ersetzenden Dateien.
+Sie belegt nicht, dass die übrigen Live-Dateien mit dem lokalen Stand identisch sind.
+
+Ordner / Bereiche
+- dev/ (6 Dateien): Agent, Ablauf, Modellrouting und Gedächtnis wurden
+  anhand der Implementierung geprüft, gezielt korrigiert und getestet.
+  GitHub-Zugriffs- und Quellcodezugriffsmodul bleiben bytegleich zur Basis.
+- tests/ (28 Dateien): 154 von 154 Node-Tests erfolgreich, keine übersprungenen
+  Node-Tests. Tests enthalten Mocks für Modelle und GitHub. Separater lokaler
+  Berechtigungs-Testlauf mit vorhandener Prüflogik und angepasstem Pfad: 154/154.
+  Eine Browserprobe scheitert an ERR_BLOCKED_BY_ADMINISTRATOR; keine grüne
+  Browser-Suite behauptet. Browser-Gesamttest muss auf GitHub erfolgen.
+- docs/ (2 Dateien): Entwicklungserläuterung zu Version 5 ergänzt, ältere
+  mathematische Dokumentation bleibt historisch unverändert.
+- .github/ (8 Dateien): YAML und Shell-Syntax geprüft. Unabhängiger Workflow,
+  Isolation, Build- und Verifikationsskripte bytegleich. Wartungsworkflow
+  wird separat nur für die echte PR-Nummer und drei geprüfte Tests angepasst;
+  diese Anpassung wurde mit lokaler Beispiel-PR 99 getestet.
+- scripts/ (1 Datei): unveränderte Release-Logik; Pages-Build erfolgreich.
+  Vollständiger Build scheitert lokal an fehlendem Wrangler. Kein Worker-Bundle
+  bzw. produktives Deployment wird als erfolgreich ausgegeben.
+- test-service/ (4 Dateien): unverändert; 7 Tests bestanden, 1 Docker-Test
+  übersprungen, weil Docker nicht zur Verfügung steht.
+- voice-service/ (10 Dateien): unverändert; 22 Tests bestanden. Keine reale
+  Sprachgenerierung oder Anbieter-Verfügbarkeit daraus abgeleitet.
+- speech-samples/ (3 Dateien): unverändert übernommen, Dateitypen geprüft;
+  enthaltene Audios wurden nicht abgehört.
+- Repository-Stamm (52 Dateien): Versionsmarker, Frontend, Service Worker,
+  Paketmetadaten, Release-Dokumentation und Qualitätsfeedback-Oberfläche
+  abgeglichen. Der normale Chat und die Sprachmodule bleiben funktional
+  unverändert. Paket-Abhängigkeitsgraph ist bis auf Versionsmarker identisch.
+
+Syntaxprüfungen: 59 JS/MJS-Dateien, zusätzlich eingebettetes Frontend-Modul,
+20 Python-Dateien, 5 JSON/Webmanifest-Dateien, 2 YAML-Workflows sowie Shell.
+Diese Prüfungen ersetzen kein vollständiges manuelles Zeilenreview.
+
+Nachkontrolle des Update-Pakets
+- BASIS / OPTIONALE-BASIS / OPTIONALE-BASIS-VORUPDATE: bekannte Basen für
+  Installationsvergleich; nicht als Produktionsdateien gedacht.
+- ERSATZDATEIEN / NEU: Patch entspricht exakt sämtlichen 18 Ziel-Dateien.
+- update.py: Vorprüfung, Installation, nachfolgende 154 Tests, vorheriges
+  Intelligenz-Update, unbekannte Git-Datei (Abbruch ohne Schreibvorgang),
+  absichtlich beschädigtes Paket (Abbruch ohne Schreibvorgang) und separate
+  Wartungsworkflow-Anpassung erfolgreich lokal geprüft.
+- SHA256.json: Prüfsummen aller Paketdateien; keine digitale Signatur.
+
+Nachgebesserte Punkte gegenüber dem vorherigen Intelligenz-Update:
+1. Vollständige Synchronisierung der Produktversion 5.0.0 in Frontend,
+   Service Worker, Paketmetadaten und gemeinsam importierter Worker-Version.
+2. Gemischte Werkzeug-/Ergebnisantworten korrigierbar, ohne sie auszuführen.
+3. Zu großer Quellverlauf kürzbar, jüngste Quelle und vollständiger Auftrag
+   bleiben erhalten; Kürzung wird explizit angezeigt.
+4. Nutzerfeedback auch nach gescheiterter KI-Qualitätsprüfung ohne Testlauf;
+   Darstellung von Qualitätsstatus und Befunden getrennt von Testresultaten.
+5. Paketintegritätsprüfung, Schutz nicht versionierter Ersatzpfade und
+   genauer Abgleich der Wartungstest-Overlays.
+
+Freigabestatus: bereit zur lokalen Installation in einem separaten
+Wartungsbranch mit Vorprüfung; NICHT fertig veröffentlicht oder produktiv
+verifiziert. Erst nach unabhängigen GitHub-Wartungstests, erfolgreichem
+Cloudflare-Deploy und realem KI-Auftrag ist der End-to-End-Nachweis erbracht.
+Eine vollständige Fehlerfreiheit kann nicht zugesichert werden.
