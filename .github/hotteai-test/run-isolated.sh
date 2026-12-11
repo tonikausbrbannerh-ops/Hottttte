@@ -25,12 +25,14 @@ timeout --kill-after=10s 180s docker run --rm --name "$name" \
   hotteai-isolated-tests /bin/bash -euc '
     mkdir /tmp/project
     cp -R /candidate/. /tmp/project/
-    rm -rf /tmp/project/tests
-    cp -R /trusted /tmp/project/tests
     cd /tmp/project
     case "$1" in
-      node) exec node /opt/hotteai/verify-node.mjs ;;
-      browser) exec python3 -IB tests/browser.py ;;
+      build) exec python3 -IB /opt/hotteai/build-candidate.py /tmp/project /opt/hotteai/trusted ;;
+      node|browser)
+        rm -rf /tmp/project/tests
+        cp -R /trusted /tmp/project/tests
+        if [[ "$1" == node ]]; then exec node /opt/hotteai/verify-node.mjs; fi
+        exec python3 -IB tests/browser.py ;;
       *) exit 2 ;;
     esac
   ' -- "$mode" 2>&1 | head -c 262144

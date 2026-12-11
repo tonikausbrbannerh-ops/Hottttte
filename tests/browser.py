@@ -131,6 +131,12 @@ class BrowserRegression(unittest.TestCase):
         }
         self.context.route('**/*', self.route)
         self.page = self.context.new_page()
+        self.page.add_init_script("""
+            Object.defineProperty(navigator, 'onLine', {
+                configurable: true,
+                get: () => sessionStorage.getItem('hotteai-test-offline') !== '1'
+            });
+        """)
         self.page.on('pageerror', lambda error: self.errors.append(error.message))
         self.page.set_default_timeout(5000)
 
@@ -590,6 +596,7 @@ class BrowserRegression(unittest.TestCase):
         expect(self.page.locator('#localModelInfo')).to_contain_text('Testmodell gespeichert.')
         self.close_settings()
         self.page.wait_for_function('Boolean(navigator.serviceWorker.controller)')
+        self.page.evaluate("sessionStorage.setItem('hotteai-test-offline', '1')")
         self.context.set_offline(True)
         self.page.reload()
         expect(self.page.locator('#messages')).to_contain_text('Bestehender Text.')

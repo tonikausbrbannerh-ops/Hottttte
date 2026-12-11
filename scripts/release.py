@@ -29,6 +29,7 @@ SOURCE_FILES = (
     '.github/workflows/hotteai-dev-tests.yml',
     '.github/hotteai-test/Dockerfile', '.github/hotteai-test/requirements.txt',
     '.github/hotteai-test/run-isolated.sh', '.github/hotteai-test/verify-node.mjs', '.github/hotteai-test/verify-release.mjs',
+    '.github/hotteai-test/build-candidate.py',
     'voice-service/.gitignore', 'voice-service/README.md', 'voice-service/service.py', 'voice-service/engines.py',
     'voice-service/heygen.py', 'voice-service/requirements.txt', 'voice-service/requirements-clone.txt',
     'voice-service/test_service.py', 'voice-service/test_engines.py', 'voice-service/test_heygen.py',

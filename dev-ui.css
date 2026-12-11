@@ -167,6 +167,8 @@ body.light #devDialog {
 #devOverview details { margin-block: .45rem; }
 #devOverview summary { cursor: pointer; font-weight: 650; }
 #devPlan, #devRevisions { margin-block: .4rem .8rem; padding-inline-start: 1.6rem; overflow-wrap: anywhere; }
+.dev-scope-list { margin-block: .4rem .75rem; padding-inline-start: 1.4rem; overflow-wrap: anywhere; }
+.dev-scope-list > li + li { margin-block-start: .2rem; }
 #devSummary { white-space: pre-wrap; overflow-wrap: anywhere; }
 .dev-code-path { color: var(--accent); margin: .55rem 0 .35rem; overflow-wrap: anywhere; font-family: ui-monospace, SFMono-Regular, Consolas, monospace; }
 .dev-code {
@@ -235,6 +237,19 @@ body.light #devDialog {
 .dev-coding-content { flex: 1 1 auto; min-block-size: 0; padding: .85rem 1rem; overflow-wrap: anywhere; }
 .dev-coding-transcript { display: grid; align-content: start; gap: .6rem; }
 .dev-coding-transcript:empty, .dev-coding-status:empty { display: none; }
+.dev-remote-progress { display: none; margin: 0; }
+.dev-remote-card {
+  padding: .65rem .8rem;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: .7rem;
+}
+.dev-remote-card > summary, .dev-memory-list summary { cursor: pointer; font-weight: 650; }
+.dev-remote-card > :is(p, .row, button) { margin-block: .45rem 0; }
+.dev-memory-list { list-style: none; margin: 0; padding: 0; }
+.dev-memory-list li { margin-block-start: .45rem; padding-block-start: .45rem; border-block-start: 1px solid var(--line); }
+.dev-memory-list p { margin-block: .35rem; white-space: pre-wrap; }
+#devMemoryStatus:empty { display: none; }
 .dev-coding-message, .dev-coding-transcript > article {
   margin: 0;
   padding: .65rem .8rem;
@@ -290,6 +305,7 @@ body.light #devDialog {
     box-shadow: var(--shadow);
   }
   .dev-coding-workspace { border-inline-start: 0; }
+  .dev-remote-progress { display: block; }
 }
 @media (max-width: 640px) {
   #devDialog { --panel-padding: max(.7rem, env(safe-area-inset-left), env(safe-area-inset-right)); }

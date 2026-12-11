@@ -2,6 +2,10 @@ const API = 'https://api.github.com';
 const WORKFLOW = 'hotteai-dev-tests.yml';
 const WORKFLOW_PATH = `.github/workflows/${WORKFLOW}`;
 const TEST_STATUS = 'hotteai/isolated-tests';
+const CHECK_STEPS = [
+  ['build', 'Anwendungs-Build'], ['node', 'Node-Regressionstests'], ['browser', 'Browser-Regressionstests']
+];
+const CHECK_STATUS = new Map([['success', 'passed'], ['failure', 'failed'], ['timed_out', 'failed'], ['skipped', 'skipped']]);
 const DEV_BRANCH = /^hotteai-dev\/[a-z\d][a-z\d-]{0,79}$/i;
 const SHA = /^[a-f\d]{40}$/;
 const NONCE = /^[a-f\d-]{16,64}$/;
@@ -24,7 +28,8 @@ export function canEditPath(path) {
   const parts = path.split('/');
   if (parts.some(part => !part || part === '.' || part === '..' || /[\\:\p{C}]/u.test(part))) return false;
   const name = parts[0].toLowerCase();
-  if (name === '.github' || name === 'dev' || name === 'dev-worker.js' || /^wrangler(?:[.-]|$)/.test(name)) return false;
+  if (['.github', 'dev', 'dev-worker.js', 'test-service'].includes(name) || /^wrangler(?:[.-]|$)/.test(name) ||
+      path.toLowerCase() === 'scripts/release.py') return false;
   return parts.every(part => !/^(?:\.git|\.gitattributes|\.gitmodules|\.dev\.vars(?:\..*)?|\.env(?:\..*)?|\.npmrc|\.yarnrc(?:\.yml)?|package(?:-lock)?\.json|npm-shrinkwrap\.json|pnpm-(?:lock|workspace)\.yaml|yarn\.lock|bun\.lockb?|.*\.(?:pem|p12|pfx|key))$/i.test(part));
 }
 
@@ -425,24 +430,49 @@ export class GitHub {
     if (run.status !== 'completed') return { status: 'pending', runId: run.id, url };
     const result = await this.request(`/actions/runs/${run.id}/attempts/${run.run_attempt}/jobs?per_page=100`);
     const job = result.jobs.find(item => item.name === 'Isolierte HotteAI-Tests');
+    const checks = CHECK_STEPS.flatMap(([name, label]) => {
+      const step = job?.steps?.find(item => item.name === label);
+      return step ? [{name, status: CHECK_STATUS.get(step.conclusion) ?? 'unknown'}] : [];
+    });
+    const build = checks.find(check => check.name === 'build');
     const passed = run.conclusion === 'success' && job?.conclusion === 'success' &&
-      ['Node-Regressionstests', 'Browser-Regressionstests'].every(name => job.steps?.some(step => step.name === name && step.conclusion === 'success'));
+      (!build || build.status === 'passed') &&
+      ['node', 'browser'].every(name => checks.some(check => check.name === name && check.status === 'passed'));
     const state = job?.steps?.map(step => `${step.name}: ${step.conclusion ?? step.status}`).join('\n') ?? '';
     let log = '';
     if (Number.isSafeInteger(job?.id)) {
       try { log = await this.testLog(job.id); } catch { /* The trusted GitHub result remains available without the optional log. */ }
     }
-    return { status: passed ? 'passed' : 'failed', runId: run.id, url, log: [`GitHub Actions: ${run.conclusion}`, state, log].filter(Boolean).join('\n') };
+    return { status: passed ? 'passed' : 'failed', runId: run.id, url, checks, log: [`GitHub Actions: ${run.conclusion}`, state, log].filter(Boolean).join('\n') };
   }
 
-  async writeTestStatus({ sha, status, url }) {
-    if (!['pending', 'success', 'failure'].includes(status)) throw new GitHubError('Ungültiger Status der Isolationstests.');
-    const context = TEST_STATUS;
-    const link = typeof url === 'string' && url.startsWith(`https://github.com/${this.repo}/actions/runs/`) ? url : undefined;
-    const current = await this.request(`/commits/${assertSha(sha)}/status?per_page=100`);
-    if (current.statuses.some(item => item.context === context && item.state === status && (item.target_url ?? undefined) === link)) return;
-    const description = { pending: 'Isolierte Tests ausstehend', success: 'Isolierte Tests bestanden', failure: 'Isolierte Tests fehlgeschlagen' }[status];
-    await this.request(`/statuses/${sha}`, { method: 'POST', body: { state: status, context, description, target_url: link } });
+    async writeTestStatus({ sha, status, url }) {
+    assertSha(sha);
+
+    if (status === 'pending') return;
+
+    if (!['success', 'failure'].includes(status)) {
+      throw new GitHubError('Ungültiger Teststatus.');
+    }
+
+    const current = await this.request(
+      `/commits/${sha}/statuses?per_page=100`
+    );
+
+    const verified = current.find(
+      item => item.context === TEST_STATUS
+    );
+
+    if (
+      verified?.state !== status ||
+      verified?.creator?.login !== 'github-actions[bot]' ||
+      verified?.target_url !== url
+    ) {
+      throw new GitHubError(
+        'Unabhängige GitHub-Testbestätigung fehlt.',
+        409
+      );
+    }
   }
 
   async pullRequest({ branch, title, body, sha }) {

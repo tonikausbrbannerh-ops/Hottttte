@@ -61,7 +61,9 @@ export async function verifyReleaseEvidence({runId, candidate, sha, nonce, repos
     throw Error('Der Kandidat baut nicht auf dem aktuellen geschützten Basiscommit auf.');
   }
   const jobs = results?.jobs?.filter(job => job.name === jobName) ?? [];
+  const build = jobs[0]?.steps?.find(step => step.name === 'Anwendungs-Build');
   if (jobs.length !== 1 || jobs[0].conclusion !== 'success' ||
+      (build && build.conclusion !== 'success') ||
       !requiredSteps.every(name => jobs[0].steps?.some(step => step.name === name && step.conclusion === 'success'))) {
     throw Error('Der isolierte Workflow hat nicht alle verpflichtenden Schritte erfolgreich ausgeführt.');
   }

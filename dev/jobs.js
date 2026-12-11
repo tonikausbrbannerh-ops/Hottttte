@@ -1,11 +1,13 @@
 import {GitHub} from './github.js';
 import {askCodingModel} from './models.js';
-import {AgentOutputError,codeFile,planWork} from './agent.js';
+import {AgentOutputError,codeFile,planWork,reviewFile} from './agent.js';
 import {applyActions,fileContent,isEditable,projectDiff,projectIndex,projectZip,redactForModel,searchProject} from './project.js';
+import {addLesson,lessonFromJob,MAX_FEEDBACK_LENGTH,relevantLessons} from './memory.js';
 
 const ACTIVE = new Set(['queued','indexing','planning','coding','committing','testing','repairing','packaging','publishing','restoring']);
 const EDITABLE = new Set(['review','blocked','failed']);
 const TEST_ATTEMPTS = 3;
+const QUALITY_REPAIRS = 2;
 const TRANSIENT_ATTEMPTS = 5;
 const TEST_TIMEOUT = 35 * 60_000;
 const INTERRUPTED_LEASE = 4 * 60_000;
@@ -13,6 +15,8 @@ const ACTIVE_JOB_LIMIT = 8;
 const ARCHIVE_CHUNK = 512 * 1024;
 const JOB_KEY = 'job:';
 const LIST_KEY = 'list:';
+const CHECK_LABELS = {node:'Node-Tests',browser:'Browser-Tests',build:'Anwendungs-Build'};
+const CHECK_RESULT = {passed:'bestanden',failed:'fehlgeschlagen',skipped:'übersprungen',unknown:'unbekannt'};
 
 class JobError extends Error {
   constructor(status,message) {
@@ -44,6 +48,8 @@ function uiJob(job,details=false,busy=false) {
     }
     view.files=[...files.values()].sort((a,b)=>a.path.localeCompare(b.path));
     view.logs=job.logs;
+    view.feedback=job.feedback||'';
+    if(job.work)view.scope={paths:job.work.map(item=>item.path),completed:job.cursor};
   }
   return view;
 }
@@ -72,6 +78,7 @@ function reportFor(job,snapshot) {
     ...job.changes.map(change=>'- '+change.path+(change.content===null?' (entfernt)':'')),'',
     '## Automatisierte Tests','',
     'GitHub Actions hat den Kandidaten erfolgreich geprüft.',
+    ...(job.test.checks||[]).map(check=>'- '+CHECK_LABELS[check.name]+': '+CHECK_RESULT[check.status]),
     ...(job.test.url?[job.test.url]:[]),'',
     'Die Produktionsfreigabe erfolgt separat nach Prüfung des Pull Requests.',''
   ].join('\n');
@@ -105,6 +112,8 @@ export class DevelopmentJobs {
     this.env=env;
     const GitHubClass=dependencies.GitHubClass||GitHub;
     this.git=new GitHubClass(env);
+    const repository=this.git.repository();
+    this.memoryKey='memory:'+repository.name.toLowerCase()+'#'+repository.branch;
     this.askModel=dependencies.askModel||askCodingModel;
     this.now=dependencies.now||Date.now;
     this.lock=Promise.resolve();
@@ -123,10 +132,18 @@ export class DevelopmentJobs {
     return [...(await this.storage.list({prefix:LIST_KEY})).values()];
   }
 
-  async save(job) {
+  async memory() {
+    return (await this.storage.get(this.memoryKey))||[];
+  }
+
+  async save(job,recordLesson=false) {
     job.updatedAt=this.now();
     const entry={view:uiJob(job),nextAt:ACTIVE.has(job.phase)&&!job.paused?job.nextAt:null};
-    await this.storage.put({[JOB_KEY+job.id]:job,[LIST_KEY+job.id]:entry});
+    const updates={[JOB_KEY+job.id]:job,[LIST_KEY+job.id]:entry};
+    if(recordLesson&&job.repoUrl===this.git.repository().url){
+      updates[this.memoryKey]=addLesson(await this.memory(),lessonFromJob(job,text=>this.withoutSecrets(text)));
+    }
+    await this.storage.put(updates);
   }
 
   async schedule() {
@@ -172,6 +189,10 @@ export class DevelopmentJobs {
         if(request.method!=='GET')throw new JobError(405,'Methode nicht erlaubt.');
         return json({repository:await this.git.verifyRepository()});
       }
+      if(url.pathname==='/api/dev/memory'){
+        if(request.method!=='GET')throw new JobError(405,'Methode nicht erlaubt.');
+        return json({entries:await this.memory()});
+      }
       if(url.pathname==='/api/dev/diagnostics'){
         if(request.method!=='GET')throw new JobError(405,'Methode nicht erlaubt.');
         await this.storage.getAlarm();
@@ -179,14 +200,14 @@ export class DevelopmentJobs {
         if(diagnostics.github.error)diagnostics.github.error=this.withoutSecrets(diagnostics.github.error);
         return json({worker:{access:'verified',persistence:'ready'},...diagnostics});
       }
-      const match=url.pathname.match(/^\/api\/dev\/jobs\/([\da-f-]{36})(?:\/(stop|resume|edit|rollback|approve|file|search|diff|zip))?$/);
+      const match=url.pathname.match(/^\/api\/dev\/jobs\/([\da-f-]{36})(?:\/(stop|resume|edit|rollback|approve|feedback|file|search|diff|zip))?$/);
       if(!match)throw new JobError(404,'Unbekannter Endpunkt.');
       const [,id,action]=match;
       const job=await this.storage.get(JOB_KEY+id);
       if(!job)throw new JobError(404,'Entwicklungsauftrag wurde nicht gefunden.');
       if(request.method==='GET')return await this.read(job,action,url);
-      if(request.method==='POST'&&['stop','resume','edit','rollback','approve'].includes(action)){
-        const payload=['edit','rollback'].includes(action)?await bodyJson(request):null;
+      if(request.method==='POST'&&['stop','resume','edit','rollback','approve','feedback'].includes(action)){
+        const payload=action==='feedback'?await bodyJson(request,12_000):['edit','rollback'].includes(action)?await bodyJson(request):null;
         return await this.serial(()=>this.command(id,action,payload));
       }
       throw new JobError(405,'Methode nicht erlaubt.');
@@ -253,6 +274,17 @@ export class DevelopmentJobs {
   async command(id,action,payload) {
     const job=await this.storage.get(JOB_KEY+id);
     const busy=this.running===id;
+    if(action==='feedback'){
+      if(busy||job.repoUrl!==this.git.repository().url||!['passed','failed'].includes(job.test?.status)){
+        throw new JobError(409,'Feedback ist für einen abgeschlossenen Prüfstand dieses Repositorys verfügbar.');
+      }
+      if(typeof payload?.text!=='string'||payload.text.length>MAX_FEEDBACK_LENGTH){
+        throw new JobError(400,'Das Feedback darf höchstens 1.200 Zeichen enthalten.');
+      }
+      job.feedback=this.withoutSecrets(payload.text.trim());
+      await this.save(job,true);
+      return json({job:uiJob(job,true)});
+    }
     if(action==='stop'){
       if(!ACTIVE.has(job.phase)&&job.phase!=='blocked'||job.phase==='publishing'){
         throw new JobError(409,'Dieser Auftrag kann derzeit nicht angehalten werden.');
@@ -296,6 +328,7 @@ export class DevelopmentJobs {
         await this.removeArchive(job);
         job.paused=false;
         job.attempt=1;
+        delete job.sourceLookups;
         this.clearTest(job);
         this.move(job,action==='edit'?'committing':'restoring');
       }
@@ -349,7 +382,8 @@ export class DevelopmentJobs {
         if(latest.logs.at(-1)?.message!==job.logs.at(-1)?.message&&latest.paused){
           this.log(job,'Entwicklung bleibt angehalten.');
         }
-        await this.save(job);
+        const recorded=['passed','failed'].includes(job.test?.status)&&job.test.status!==latest.test?.status;
+        await this.save(job,recorded);
         await this.schedule();
       });
     }
@@ -385,10 +419,18 @@ export class DevelopmentJobs {
       case 'planning':
       case 'repairing': {
         const repair=job.phase==='repairing';
-        const work=await planWork(this.env,this.git,job,this.askModel,repair);
+        const lessons=relevantLessons(await this.memory(),job.task,job.id);
+        const work=await planWork(this.env,this.git,{...job,lessons},this.askModel,repair);
+        if(work.sourceLookups){
+          this.queueLookups(job,work.sourceLookups);
+          break;
+        }
+        delete job.sourceLookups;
         const steps=work.steps.map(step=>this.withoutSecrets(step));
         job.plan=repair?[...job.plan,...steps.map(step=>'Korrektur: '+step)].slice(-30):steps;
         job.work=work.files;
+        delete job.qualityReview;
+        
         job.cursor=0;
         job.reads=[];
         job.readRounds=0;
@@ -416,13 +458,27 @@ export class DevelopmentJobs {
     }
   }
 
+  queueLookups(job,lookups) {
+    if(job.sourceLookups?.length||!Array.isArray(lookups)||lookups.length<1||lookups.length>2){
+      throw new AgentOutputError('Das Modell hat das Limit für Quellcode-Abfragen erreicht.');
+    }
+    job.sourceLookups=lookups;
+    const description=lookups.map(request=>request.operation==='read'?request.path:
+      request.operation==='list'?'Dateiliste '+(request.prefix||'Repository'):'Suche '+request.query).join(' · ');
+    this.move(job,job.phase,'Quellkontext angefordert. '+description);
+  }
+
   async performCode(job) {
     if(job.cursor>=job.work.length){
       if(!job.changes.length)throw new JobError(409,'Der Auftrag hat keine Änderungen am Quellcode ergeben.');
-      this.move(job,'committing','Quellcode-Änderungen gespeichert.');
+      await this.performQualityReview(job);
       return;
     }
     const result=await codeFile(this.env,this.git,job,this.askModel);
+    if(result.sourceLookups){
+      this.queueLookups(job,result.sourceLookups);
+      return;
+    }
     if(result.reads){
       job.reads=result.reads;
       job.readRounds++;
@@ -448,11 +504,48 @@ export class DevelopmentJobs {
       job.summary=[job.summary,summary].filter(Boolean).join('\n').slice(-6500);
       this.log(job,summary);
     }
+    delete job.sourceLookups;
     job.cursor++;
     job.reads=[];
     job.readRounds=0;
     this.move(job,'coding');
   }
+    
+  async performQualityReview(job) {
+    const review=job.qualityReview||{cursor:0,repairs:0};
+    job.qualityReview=review;
+    if(review.cursor>=job.changes.length){
+      this.move(job,'committing','KI-Qualitätsprüfung abgeschlossen (keine ausgeführten Funktionstests).');
+      return;
+    }
+    const path=job.changes[review.cursor].path;
+    const result=await reviewFile(this.env,this.git,job,this.askModel,path);
+    if(result.sourceLookups){
+      this.queueLookups(job,result.sourceLookups);
+      return;
+    }
+    delete job.sourceLookups;
+    this.log(job,'KI-Qualitätsprüfung '+path+': '+result.finding,result.verdict==='pass'?'info':'warning');
+    if(result.verdict==='pass'){
+      review.cursor++;
+      this.move(job,'coding');
+      return;
+    }
+    if(result.verdict==='uncertain'||review.repairs>=QUALITY_REPAIRS){
+      this.move(job,'failed');
+      job.error='KI-Qualitätsprüfung nicht bestanden: '+this.withoutSecrets(result.finding);
+      this.log(job,job.error,'error');
+      return;
+    }
+    review.repairs++;
+    review.cursor=0;
+    job.work=[{path,instruction:'Korrigiere den Befund der KI-Qualitätsprüfung: '+this.withoutSecrets(result.finding)}];
+    job.cursor=0;
+    job.reads=[];
+    job.readRounds=0;
+    this.move(job,'coding','Automatische Qualitätskorrektur '+review.repairs+' von '+QUALITY_REPAIRS+'.');
+  }
+
 
   prepareTest(job,{branch,sha,treeSha}) {
     job.branch=branch;
@@ -514,6 +607,10 @@ export class DevelopmentJobs {
       if(outcome.runId)test.runId=outcome.runId;
       if(outcome.url)test.url=outcome.url;
       if(outcome.log)test.log=this.withoutSecrets(outcome.log).slice(-16_000);
+      if(Array.isArray(outcome.checks)){
+        test.checks=outcome.checks.filter(check=>Object.hasOwn(CHECK_LABELS,check?.name)&&Object.hasOwn(CHECK_RESULT,check?.status))
+          .slice(0,3).map(({name,status})=>({name,status}));
+      }
       if(outcome.status==='pending'){
         if(this.now()-test.started>TEST_TIMEOUT)throw new JobError(504,'Für GitHub Actions liegt noch kein abgeschlossenes Ergebnis vor.');
         job.nextAt=this.now()+15_000;
@@ -529,6 +626,10 @@ export class DevelopmentJobs {
     const passed=test.outcome==='passed';
     await this.git.writeTestStatus({sha:job.sha,status:passed?'success':'failure',url:test.url});
     test.status=test.outcome;
+    if(!passed){
+      const failure=this.withoutSecrets(test.log).trim().slice(-440);
+      job.testFailures=[...(job.testFailures||[]),failure||'Die isolierte Prüfung ist fehlgeschlagen.'].slice(-3);
+    }
     job.history=[...job.history.filter(entry=>entry.sha!==job.sha),{
       sha:job.sha,treeSha:job.treeSha,testStatus:test.status,at:this.now(),url:test.url
     }].slice(-30);
@@ -564,6 +665,8 @@ export class DevelopmentJobs {
   }
 
   async publish(job) {
+    const basis=await this.git.snapshot();
+    if(basis.sha!==job.base.sha)throw new JobError(409,'Der Basisbranch hat sich geändert. Starte einen neuen Auftrag auf dem aktuellen Stand.');
     const candidate=await this.git.snapshot(job.branch);
     if(candidate.sha!==job.sha||job.test.sha!==candidate.sha||job.test.status!=='passed'){
       throw new JobError(409,'Der Entwicklungsbranch wurde seit den Tests geändert.');
