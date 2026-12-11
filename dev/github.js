@@ -200,12 +200,13 @@ export class GitHub {
     return { repository: head.value, github };
   }
 
-  async request(path, { method = 'GET', body, allow = [], accept = 'application/vnd.github+json', raw = false, redirect = 'error' } = {}) {
+  async request(path, { method = 'GET', body, allow = [], accept = 'application/vnd.github+json', raw = false, redirect = 'error', fresh = false } = {}) {
     if (!this.token) throw new GitHubError('GitHub-Zugang ist im Entwicklungs-Worker nicht eingerichtet.', 503);
     let response;
     try {
       response = await fetch(`${API}/repos/${this.repo}${path}`, {
         method, redirect,
+        ...(fresh && method === 'GET' && { cache: 'no-store' }),
         signal: AbortSignal.timeout(20000),
         headers: {
           Accept: accept,
@@ -446,32 +447,38 @@ export class GitHub {
     return { status: passed ? 'passed' : 'failed', runId: run.id, url, checks, log: [`GitHub Actions: ${run.conclusion}`, state, log].filter(Boolean).join('\n') };
   }
 
-    async writeTestStatus({ sha, status, url }) {
+  async writeTestStatus({ sha, status, url }) {
     assertSha(sha);
-
     if (status === 'pending') return;
-
     if (!['success', 'failure'].includes(status)) {
       throw new GitHubError('Ungültiger Teststatus.');
     }
 
-    const current = await this.request(
-      `/commits/${sha}/statuses?per_page=100`
+    // GitHub Actions alone publishes the trusted status. Never write it from this worker.
+    // The run can finish before its commit status becomes visible. Use a fresh GET and
+    // let the existing bounded job retry scheduler recheck a temporarily missing status.
+    const current = await this.request(`/commits/${sha}/statuses?per_page=100`, { fresh: true });
+    const missing = (reason, transient = false) => new GitHubError(
+      'Unabhängige GitHub-Testbestätigung fehlt. '+reason,
+      409, { transient }
     );
-
-    const verified = current.find(
-      item => item.context === TEST_STATUS
-    );
-
-    if (
-      verified?.state !== status ||
-      verified?.creator?.login !== 'github-actions[bot]' ||
-      verified?.target_url !== url
-    ) {
-      throw new GitHubError(
-        'Unabhängige GitHub-Testbestätigung fehlt.',
-        409
-      );
+    if (!Array.isArray(current)) {
+      throw missing('Ungültiges Antwortformat der Statusliste.', true);
+    }
+    // GitHub returns statuses in reverse chronological order. Do not accept an older
+    // matching entry when a newer one for the same context has superseded it.
+    const verified = current.find(item => item?.context === TEST_STATUS);
+    if (!verified) {
+      throw missing('Statuskontext hotteai/isolated-tests noch nicht vorhanden.', true);
+    }
+    // Do not log untrusted creator names, URLs or response bodies.
+    const reasons = [];
+    if (verified.state !== status) reasons.push('Ergebnis stimmt nicht überein.');
+    if (verified.creator?.login !== 'github-actions[bot]') reasons.push('Vertrauenswürdiger Aussteller nicht bestätigt.');
+    if (typeof url !== 'string' || !url || verified.target_url !== url) reasons.push('Testlauf-URL stimmt nicht überein.');
+    if (reasons.length) {
+      const pending = reasons.length === 1 && verified.state === 'pending' && verified.state !== status;
+      throw missing(reasons.join(' '), pending);
     }
   }
 

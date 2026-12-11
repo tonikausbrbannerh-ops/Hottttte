@@ -22,6 +22,7 @@ function requests(mock, routes) {
     assert.equal(options.method, route.method ?? 'GET');
     assert.equal(apiPath(url.pathname), route.path);
     if (route.body) assert.deepEqual(JSON.parse(options.body), route.body);
+    if (route.cache) assert.equal(options.cache, route.cache);
     assert.equal(new Headers(options.headers).get('Authorization'), 'Bearer test-token');
     return route.status ? new Response(null, { status: route.status }) : Response.json(route.response);
   });
@@ -115,5 +116,58 @@ test('GitHub writes reject protected paths and stop before sending an unapproved
   for (const path of ['src/feature.js', 'index.html', 'worker.js', 'sw.js', 'tests/browser.py']) assert.equal(canEditPath(path), true, path);
   const disabled = new GitHub({ DEV_GITHUB_TOKEN: 'test-token' });
   await assert.rejects(() => disabled.startTests(candidate), { name: 'GitHubError', status: 503 });
+  done();
+});
+
+
+const statusUrl = 'https://github.com/tonikausbrbannerh-ops/Hottttte/actions/runs/8';
+const statusPath = `/commits/${candidate.sha}/statuses`;
+const trustedStatus = {
+  context: 'hotteai/isolated-tests', state: 'success',
+  creator: { login: 'github-actions[bot]' }, target_url: statusUrl
+};
+const verifyStatus = (status = 'success', url = statusUrl) => git.writeTestStatus({ sha: candidate.sha, status, url });
+const statusRoute = response => ({ path: statusPath, cache: 'no-store', response });
+
+test('GitHub status verification reads fresh and accepts only the expected independently published status', async ({ mock }) => {
+  const done = requests(mock, [
+    statusRoute([{ context: 'unrelated', state: 'failure' }, trustedStatus]),
+    statusRoute([{ ...trustedStatus, state: 'failure' }])
+  ]);
+  await verifyStatus('pending'); // no status publication by the development worker
+  await verifyStatus();
+  await verifyStatus('failure');
+  done();
+});
+
+test('a temporarily missing independent status is retryable, but not accepted until visible', async ({ mock }) => {
+  const done = requests(mock, [statusRoute([]), statusRoute([trustedStatus])]);
+  await assert.rejects(verifyStatus, { name: 'GitHubError', status: 409, transient: true, message: /Statuskontext/ });
+  await verifyStatus();
+  done();
+});
+
+test('a matching pending status is retryable, while invalid response shapes fail closed', async ({ mock }) => {
+  const done = requests(mock, [statusRoute([{ ...trustedStatus, state: 'pending' }]), statusRoute({ statuses: [trustedStatus] })]);
+  await assert.rejects(verifyStatus, { name: 'GitHubError', status: 409, transient: true, message: /Ergebnis stimmt/ });
+  await assert.rejects(verifyStatus, { name: 'GitHubError', status: 409, transient: true, message: /Antwortformat/ });
+  done();
+});
+
+test('a forged, stale or mismatched status cannot satisfy the independent test gate', async ({ mock }) => {
+  const done = requests(mock, [
+    statusRoute([{ ...trustedStatus, creator: { login: 'another-user' } }, trustedStatus]),
+    statusRoute([{ ...trustedStatus, target_url: statusUrl + '9' }, trustedStatus]),
+    statusRoute([{ ...trustedStatus, state: 'failure' }, trustedStatus]),
+    statusRoute([{ ...trustedStatus, creator: null }]),
+    statusRoute([trustedStatus]),
+    statusRoute([{ ...trustedStatus, state: 'pending', creator: { login: 'not-the-bot' } }])
+  ]);
+  await assert.rejects(verifyStatus, { status: 409, transient: false, message: /Aussteller/ });
+  await assert.rejects(verifyStatus, { status: 409, transient: false, message: /Testlauf-URL/ });
+  await assert.rejects(verifyStatus, { status: 409, transient: false, message: /Ergebnis stimmt/ });
+  await assert.rejects(verifyStatus, { status: 409, transient: false, message: /Aussteller/ });
+  await assert.rejects(() => verifyStatus('success', ''), { status: 409, transient: false, message: /Testlauf-URL/ });
+  await assert.rejects(verifyStatus, { status: 409, transient: false, message: /Aussteller/ });
   done();
 });

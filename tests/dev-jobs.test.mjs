@@ -7,6 +7,7 @@ import {test} from 'node:test';
 import { fileURLToPath } from 'node:url';
 import worker from '../dev-worker.js';
 import {DevelopmentJobs} from '../dev/jobs.js';
+import {GitHubError} from '../dev/github.js';
 import {CodingModelError} from '../dev/models.js';
 
 const origin = 'https://hotteai-test.example';
@@ -73,7 +74,7 @@ class MemoryStorage {
   }
 }
 
-function fixture({outcomes = ['passed'], quotaOnce = false, skipFile = false, executeCandidate, reviews = []} = {}) {
+function fixture({outcomes = ['passed'], quotaOnce = false, skipFile = false, executeCandidate, reviews = [], missingStatuses = 0} = {}) {
   const storage = new MemoryStorage();
   const branches = new Map();
   const snapshots = new Map();
@@ -166,6 +167,11 @@ function fixture({outcomes = ['passed'], quotaOnce = false, skipFile = false, ex
     }
 
     async writeTestStatus({sha: candidateSha, status}) {
+      if (status !== 'pending' && missingStatuses > 0) {
+        missingStatuses--;
+        events.push({type: 'status-not-visible', sha: candidateSha, status});
+        throw new GitHubError('Unabhängige GitHub-Testbestätigung fehlt.', 409, {transient:true});
+      }
       events.push({type: 'commit-status', sha: candidateSha, status});
     }
 
@@ -713,4 +719,34 @@ test('provider metadata is visible in development jobs without raw responses', a
   const job={logs:[]};
   assert.deepEqual(await worker.modelFor(job)({},{}),{steps:['Plan']});
   assert.match(job.logs[0].message,/Cerebras · gpt-oss-120b · success · HTTP 200 · Tokens 123/);
+});
+
+
+test('missing independent confirmation retries the same tested commit without rerunning tests or publishing', async () => {
+  const dev = fixture({missingStatuses: 2});
+  const id = await dev.create();
+  const waiting = await dev.until(id, () => dev.events.some(event => event.type === 'status-not-visible'));
+  assert.equal(waiting.phase, 'testing');
+  assert.notEqual(waiting.test.status, 'passed');
+  assert.equal(dev.events.some(event => event.type === 'commit-status' && event.status === 'success'), false);
+  dev.reboot();
+  const review = await dev.until(id, job => job.phase === 'review');
+  assert.equal(review.sha, waiting.sha);
+  assert.equal(review.test.status, 'passed');
+  assert.equal(dev.events.filter(event => event.type === 'status-not-visible').length, 2);
+  assert.equal(dev.events.filter(event => event.type === 'dispatch').length, 1);
+  assert.equal(dev.events.filter(event => event.type === 'commit').length, 1);
+  assert.equal(dev.events.some(event => event.type === 'pr'), false);
+});
+
+test('missing independent confirmation blocks after bounded retries and cannot produce a release', async () => {
+  const dev = fixture({missingStatuses: 10});
+  const id = await dev.create();
+  const blocked = await dev.until(id, job => job.phase === 'blocked');
+  assert.match(blocked.error, /Unabhängige GitHub-Testbestätigung fehlt/);
+  assert.notEqual(blocked.test.status, 'passed');
+  assert.equal(dev.events.filter(event => event.type === 'status-not-visible').length, 5);
+  assert.equal(dev.events.filter(event => event.type === 'dispatch').length, 1);
+  assert.equal(dev.events.filter(event => event.type === 'commit').length, 1);
+  assert.equal(dev.events.some(event => event.type === 'pr'), false);
 });
