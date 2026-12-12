@@ -1,5 +1,0 @@
--r requirements.txt
-chatterbox-tts==0.1.7
-resemble-perth==1.0.1
-# Perth 1.0.1 still uses pkg_resources to locate its watermark checkpoint.
-setuptools==80.10.2
