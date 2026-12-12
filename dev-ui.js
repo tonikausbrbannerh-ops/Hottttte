@@ -162,7 +162,7 @@ function renderDiff(node, patch) {
   node.replaceChildren(content);
 }
 
-export function initDevWorkspace({beforeOpen, askLocalModel, transcribeAgentAudio, isAgentTranscriptionReady}) {
+export function initDevWorkspace({beforeOpen, askLocalModel}) {
   const elem = id => document.getElementById('dev' + id);
   const dialog = elem('Dialog');
   const code = elem('Code');
@@ -247,8 +247,6 @@ export function initDevWorkspace({beforeOpen, askLocalModel, transcribeAgentAudi
   const selectedPreference = () => localMode() ? 'local-project' : 'selected:' + origin;
   const localAgent=initLocalAgentPanel({
     ask:askLocalModel,
-    transcribe:transcribeAgentAudio,
-    transcriptionReady:isAgentTranscriptionReady,
     beforeChange:()=>localMode()&&!locked&&discardChanges(),
     afterChange:async()=>{showFile(null);await loadJob()},
     saveReport:text=>download(new Blob([text],{type:'text/markdown;charset=utf-8'}),'HotteAI-Entwicklungsbericht.md'),

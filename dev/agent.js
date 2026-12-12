@@ -43,7 +43,7 @@ Behaupte niemals, Tests ausgeführt oder bestanden zu haben, wenn dafür kein be
 
 Antworte ausschließlich mit genau einem gültigen JSON-Objekt im jeweils angeforderten Format.`;
 
-const SOURCE_TOOLS = 'Fehlen dir Dateien, Symbole oder exakte Zeilen, fordere pro Runde 1–2 gezielte Quellcodeabfragen an: {"tools":[{"operation":"search","query":"wörtlicher Suchbegriff"}]}. read: path aus dem Index oder Suchergebnis, start und end als Zeilennummern. list: {"operation":"list","offset":0}; prefix optional. Erfinde keine Verzeichnisse. Bei truncated:true nutze nextStart und falls vorhanden nextColumn als startColumn; end bleibt requestedEnd. end bezeichnet die tatsächlich gelieferte letzte Zeile, endColumn deren exklusives Spaltenende. Kombiniere tools nicht mit einem Vorschlag.';
+const SOURCE_TOOLS = 'Ein einziges Leseformat in allen Phasen: Fehlen dir Dateien, Symbole oder exakte Zeilen, fordere pro Runde 1–2 gezielte Quellcodeabfragen an: {"tools":[{"operation":"search","query":"wörtlicher Suchbegriff"}]}. read: path aus dem Index oder Suchergebnis, start und end als Zeilennummern. list: {"operation":"list","offset":0}; prefix optional. Erfinde keine Verzeichnisse. Bei truncated:true nutze nextStart und falls vorhanden nextColumn als startColumn; end bleibt requestedEnd. end bezeichnet die tatsächlich gelieferte letzte Zeile, endColumn deren exklusives Spaltenende. Ein read-Beispiel: {"tools":[{"operation":"read","path":"math.js","start":82,"end":96}]}; nutze ausschließlich tatsächlich bestätigte Pfade und Zeilen. Antworte beim Nachladen nur mit dem tools-Feld, ohne reads, actions, summary, steps oder verdict.';
 const FILE_LIMIT = 12;
 const READ_LIMIT = 4;
 export const SOURCE_ROUNDS = 4;
@@ -103,7 +103,10 @@ function excerpt(text,query,limit) {
   for(const index of [...explicit,...relevant.slice(0,12).map(entry=>entry.index),0]){
     for(let d=1;d<=8;d++){add(index-d);add(index+d);}
   }
-  return {lineCount:lines.length,lines:chunks.sort((a,b)=>a[0]-b[0]),complete:false};
+  // Show the location of omitted long lines explicitly. They can be loaded by
+  // exact line and column instead of disappearing from the model's view.
+  const omittedLongLines=[...selected].filter(i=>lines[i].length+10>limit).slice(0,8).map(i=>({line:i+1,length:lines[i].length}));
+  return {lineCount:lines.length,lines:chunks.sort((a,b)=>a[0]-b[0]),complete:false,...(omittedLongLines.length&&{omittedLongLines})};
 }
 
 async function includeFile(git,job,redact,path,query,limit,range) {
@@ -343,12 +346,16 @@ export async function codeFile(env,git,job,askModel) {
 
   const hasRequests=Boolean(job.reads?.length);
   const current=await includeFile(git,job,redact,item.path,query,hasRequests?1200:5200);
-  const context=await Promise.all(related.map(path=>includeFile(git,job,redact,path,query,1300)));
+  const context=await Promise.all(related.slice(0,job.qualityReview?.repairs?2:4).map(path=>includeFile(git,job,redact,path,query,1300)));
   const requested=await Promise.all((job.reads||[]).map(range=>includeFile(git,job,redact,range.path,query,2200,range)));
+  const repairing=Boolean(job.qualityReview?.repairs||job.attempt>1);
+  const staged=job.changes.find(change=>change.path===item.path);
+  const repairEvidence=repairing&&staged?await reviewEvidence(git,job.base,staged,redact,3000):undefined;
   const input={
+    ...(repairing&&{repairing:true,repairEvidence}),
     stage:'coding',task:job.task.length>4400?job.task.slice(0,3300)+'\n…\n'+job.task.slice(-1000):job.task,
     plan:job.plan.slice(-8).map(step=>step.slice(0,170)),item,current,context,requested,
-    instructions:'Bearbeite die aktuelle Datei. JSON: {"actions":[{"path":"relativer/Pfad","operation":"replace","oldText":"exakter eindeutiger Ausschnitt ohne Zeilennummern","newText":"neuer Ausschnitt"}],"summary":"Änderung"}. Für eine neue Datei verwende operation "write" mit content, für eine bewusst entfernte Datei "delete". Bei unvollständigem Kontext frage zuerst mit {"reads":[{"path":"relativer/Pfad","start":1,"end":80}]} nach maximal vier Zeilenbereichen mit jeweils höchstens 150 Zeilen inklusive. Verwende nur bestätigte Pfade. Für eine neue Datei ist kein Lesezugriff auf die noch nicht vorhandene Datei nötig. Eine leere actions-Liste ist zulässig, wenn keine Änderung in dieser Datei nötig ist.'
+    instructions:'Bearbeite ausschließlich item.path. JSON: {"actions":[{"path":"relativer/Pfad","operation":"replace","oldText":"exakter Ausschnitt aus current/sources ohne Zeilennummern","newText":"neuer Ausschnitt"}],"summary":"Änderung"}. Bei wiederholtem oldText optional startLine als exakte aktuelle Zeilennummer angeben; keine unscharfe Ersetzung. Bei fehlendem Kontext verwende ausschließlich tools. Für eine neue Datei verwende operation "write" mit content, für eine bewusst entfernte Datei "delete". Eine leere actions-Liste ist nur zulässig, wenn diese Datei keine notwendige Änderung braucht. In einer Reparatur bearbeite den bereits vorgemerkten Kandidaten, nicht den ursprünglichen Basistext. Ersetze den konkreten mangelhaften Abschnitt; wiederhole niemals eine bereits durchgeführte Einfügung. Die Reparaturanweisung item.instruction hat Vorrang vor früheren technischen Einfügeanweisungen; das fachliche Nutzerziel bleibt erhalten. repairEvidence ist der bisherige Diff, kein Auftrag ihn nochmals anzuwenden.'
   };
   const answer=await askWithSources(env,git,job,askModel,redact,input,8192);
   if(answer.sourceLookups)return answer;

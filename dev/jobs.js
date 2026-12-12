@@ -500,12 +500,24 @@ export class DevelopmentJobs {
     job.sourceRounds=rounds+1;
     const description=lookups.map(request=>request.operation==='read'?request.path+':'+request.start+'-'+request.end:
       request.operation==='list'?'Dateiliste '+(request.prefix||'Repository'):'Suche '+request.query).join(' · ');
+    const retryHint=job.agentRetryHint;
     this.move(job,job.phase,'Quellkontext angefordert ('+job.sourceRounds+'/'+SOURCE_ROUNDS+'). '+description);
+    if(retryHint)job.agentRetryHint=retryHint;
   }
 
   async performCode(job) {
     if(job.cursor>=job.work.length){
-      if(!job.changes.length)throw new JobError(409,'Der Auftrag hat keine Änderungen am Quellcode ergeben.');
+      if(!job.changes.length){
+        if(!job.emptyReplanned){
+          job.emptyReplanned=true;
+          delete job.qualityReview;
+          this.clearSources(job);
+          this.move(job,'planning','Keine Codeänderung entstanden; einmalige Neuplanung.');
+          job.agentRetryHint='Der bisherige Plan erzeugte keine Codeänderung. Plane die notwendige konkrete Implementierung und verwende aktuelle Quelldaten.';
+          return;
+        }
+        throw new JobError(409,'Der Auftrag hat auch nach der Neuplanung keine Änderungen am Quellcode ergeben.');
+      }
       await this.performQualityReview(job);
       return;
     }
@@ -528,8 +540,10 @@ export class DevelopmentJobs {
     }
     const path=job.work[job.cursor].path;
     try{
+      if(job.qualityReview?.repairs&&!result.actions.length)throw new JobError(409,'Qualitätskorrektur benötigt eine tatsächliche Änderung am vorgemerkten Code.');
       if(result.actions.length){
-        const after=await applyActions(this.git,job.base,job.changes,result.actions,{allowedPaths:[path]});
+        const after=await applyActions(this.git,job.base,job.changes,result.actions,{allowedPaths:[path],checkSyntax:true});
+        if(job.qualityReview?.repairs && JSON.stringify(after)===JSON.stringify(job.changes))throw new JobError(409,'Qualitätskorrektur hat die aktuelle Datei nicht geändert.');
         if(after.some(change=>change.content!==this.withoutSecrets(change.content)))throw new JobError(400,'Eine Änderung enthält Zugangsdaten.');
         job.changes=after;
       }
@@ -580,7 +594,7 @@ export class DevelopmentJobs {
     }
     review.repairs++;
     review.cursor=0;
-    job.work=[{path,instruction:'Korrigiere den Befund der KI-Qualitätsprüfung: '+this.withoutSecrets(result.finding)}];
+    job.work=[{path,instruction:'Korrigiere ausschließlich den bereits vorgemerkten Kandidaten dieser Datei. Bereits ausgeführte Einfügungen nicht wiederholen. Befund: '+this.withoutSecrets(result.finding)}];
     job.cursor=0;
     job.reads=[];
     job.readRounds=0;

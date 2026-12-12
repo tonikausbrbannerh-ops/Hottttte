@@ -70,14 +70,6 @@ jobs:
           mkdir "$RUNNER_TEMP/hotteai-candidate"
           (cd candidate && git ls-files -z | tar --null -T - -cf -) | tar -xf - -C "$RUNNER_TEMP/hotteai-candidate"
           chmod -R a+rX "$RUNNER_TEMP/hotteai-candidate"
-      - name: Freigegebenen Core-Dateibaum erkennen
-        shell: bash
-        run: |
-          set -euo pipefail
-          if [[ "$(git -C candidate rev-parse 'HEAD^{tree}')" == "1d4d0e5d5df475f1be07ecb44268e2508ca454c2" ]]; then
-            echo "HOTTEAI_CORE_MIGRATION=true" >> "$GITHUB_ENV"
-            echo "Freigegebener Core-Dateibaum bestätigt."
-          fi
       - name: Gepinnte Testumgebung bauen
         shell: bash
         run: |
@@ -85,35 +77,14 @@ jobs:
           mkdir "$context"
           cp trusted/.github/hotteai-test/{Dockerfile,requirements.txt,verify-node.mjs,build-candidate.py} "$context/"
           cp trusted/{package.json,package-lock.json,wrangler.json,wrangler.dev.json} trusted/scripts/release.py "$context/"
-          if [[ "${HOTTEAI_CORE_MIGRATION:-}" == "true" ]]; then
-            cp trusted/.github/hotteai-test/core-migration/release.py "$context/release.py"
-          fi
           docker build --tag hotteai-isolated-tests "$context"
       - name: Anwendungs-Build
-        shell: bash
-        run: |
-          tests="$GITHUB_WORKSPACE/trusted/tests"
-          if [[ "${HOTTEAI_CORE_MIGRATION:-}" == "true" ]]; then
-            tests="$GITHUB_WORKSPACE/trusted/.github/hotteai-test/core-migration/tests"
-          fi
-          bash trusted/.github/hotteai-test/run-isolated.sh build "$RUNNER_TEMP/hotteai-candidate" "$tests"
+        run: bash trusted/.github/hotteai-test/run-isolated.sh build "$RUNNER_TEMP/hotteai-candidate" "$GITHUB_WORKSPACE/trusted/tests"
       - name: Node-Regressionstests
-        shell: bash
-        run: |
-          tests="$GITHUB_WORKSPACE/trusted/tests"
-          if [[ "${HOTTEAI_CORE_MIGRATION:-}" == "true" ]]; then
-            tests="$GITHUB_WORKSPACE/trusted/.github/hotteai-test/core-migration/tests"
-          fi
-          bash trusted/.github/hotteai-test/run-isolated.sh node "$RUNNER_TEMP/hotteai-candidate" "$tests"
+        run: bash trusted/.github/hotteai-test/run-isolated.sh node "$RUNNER_TEMP/hotteai-candidate" "$GITHUB_WORKSPACE/trusted/tests"
       - name: Browser-Regressionstests
         if: ${{ success() || failure() }}
-        shell: bash
-        run: |
-          tests="$GITHUB_WORKSPACE/trusted/tests"
-          if [[ "${HOTTEAI_CORE_MIGRATION:-}" == "true" ]]; then
-            tests="$GITHUB_WORKSPACE/trusted/.github/hotteai-test/core-migration/tests"
-          fi
-          bash trusted/.github/hotteai-test/run-isolated.sh browser "$RUNNER_TEMP/hotteai-candidate" "$tests"
+        run: bash trusted/.github/hotteai-test/run-isolated.sh browser "$RUNNER_TEMP/hotteai-candidate" "$GITHUB_WORKSPACE/trusted/tests"
 
         
   publish-status:

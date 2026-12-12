@@ -1,4 +1,5 @@
 import { canEditPath } from './github.js';
+import { parse } from './vendor/acorn.js';
 
 const KiB = 1024;
 const MiB = KiB * KiB;
@@ -45,7 +46,7 @@ function isPrivatePath(path) {
 }
 
 export function isEditable(path) {
-  return isSafePath(path) && canEditPath(path) && !isPrivatePath(path) &&
+  return isSafePath(path) && canEditPath(path) && !isPrivatePath(path) && !backupSourcePath(path) &&
     path.toLowerCase() !== REPORT_PATH.toLowerCase();
 }
 
@@ -170,7 +171,7 @@ function summaryFor(path, text) {
 // These directories hold historical copies, not the active application. Keep them
 // discoverable by explicit path or prefix, but prefer active files in broad searches.
 export function backupSourcePath(path) {
-  return /^(?:BASIS|ERSATZDATEIEN|OPTIONALE-BASIS[^/]*|NEU|dev-2)(?:\/|$)/iu.test(path);
+  return /^(?:BASIS|ERSATZDATEIEN|OPTIONALE-BASIS[^/]*|NEU|dev-2|PRUEFPROTOKOLLE)(?:\/|$)/iu.test(path) || /^dev\/vendor\//iu.test(path) || /^(?:agent\.js|github\.js|jobs\.js|models\.js|project\.js|worker\.test\.mjs|checkpoint\.test\.mjs|local-model\.test\.mjs|browser\.py|update\.py|HotteAI-Version-5\.patch|SHA256\.json)$/iu.test(path);
 }
 
 function filePriority(path) {
@@ -396,7 +397,20 @@ function verifyContent(path, value) {
   if (redactForModel(value) !== value) throw new ProjectError('Mögliche Zugangsdaten in der Änderung: ' + path, 422);
 }
 
-export async function applyActions(git, base, changes, actions, { allowedPaths } = {}) {
+// Parse JavaScript as data; never evaluate candidate code. Classic .js scripts
+// remain supported; .mjs/.cjs have an explicit language mode.
+export function verifyJavaScriptSyntax(path, text) {
+  if (!/\.[cm]?js$/iu.test(path) || text === null) return;
+  const modes = /\.mjs$/iu.test(path) ? ['module'] : /\.cjs$/iu.test(path) ? ['script'] : ['module','script'];
+  let first;
+  for (const sourceType of modes) {
+    try { parse(text, {ecmaVersion:'latest',sourceType,allowHashBang:true}); return; }
+    catch (error) { first ??= error; }
+  }
+  throw new ProjectError('JavaScript-Syntaxfehler in ' + path + ':' + (first.loc?.line || '?') + ':' + ((first.loc?.column ?? 0)+1) + ': ' + first.message, 422);
+}
+
+export async function applyActions(git, base, changes, actions, { allowedPaths, checkSyntax = false } = {}) {
   if (!Array.isArray(actions) || actions.length === 0 || actions.length > MAX_CHANGES) {
     throw new ProjectError('Erwartet werden 1 bis ' + MAX_CHANGES + ' Dateioperationen.');
   }
@@ -404,9 +418,11 @@ export async function applyActions(git, base, changes, actions, { allowedPaths }
   const pending = new Map(changes.map(({ path, content }) => [path, content]));
   const originals = new Map(base.files.map(file => [file.path, file]));
   const originalContent = new Map();
+  const touched = new Set();
   for (const action of actions) {
-    const { path, operation, oldText, newText, content } = action || {};
+    const { path, operation, oldText, newText, content, startLine } = action || {};
     if (!isEditable(path) || (allow && !allow.has(path))) throw new ProjectError('Dateipfad ist für diese Änderung gesperrt.', 403);
+    touched.add(path);
     const original = originals.get(path);
     if (original && !isRegular(original)) throw new ProjectError('Der Dateityp kann nicht bearbeitet werden.', 415);
     if (operation === 'delete') {
@@ -425,10 +441,41 @@ export async function applyActions(git, base, changes, actions, { allowedPaths }
       if (typeof oldText !== 'string' || oldText.length === 0 || typeof newText !== 'string') {
         throw new ProjectError('Die Ersetzung benötigt eindeutigen alten und neuen Text.');
       }
-      const at = previous.indexOf(oldText);
-      if (at < 0 || previous.indexOf(oldText, at + 1) >= 0) {
-        throw new ProjectError('Der zu ersetzende Abschnitt fehlt oder ist mehrdeutig: ' + path, 409);
+      // Optional line anchor resolves repeated identical snippets without fuzzy matching.
+      // It refers to the current staged file, not its original base revision.
+      if (startLine !== undefined && (!Number.isSafeInteger(startLine) || startLine < 1)) {
+        throw new ProjectError('startLine muss eine positive ganze Zeilennummer sein.');
       }
+      const positions = [];
+      if (startLine === undefined) {
+        const first = previous.indexOf(oldText);
+        if (first >= 0) {
+          positions.push(first);
+          const second = previous.indexOf(oldText, first + 1);
+          if (second >= 0) positions.push(second);
+        }
+      } else {
+        let lineStart = 0;
+        for (let line = 1; line < startLine && lineStart >= 0; line++) {
+          const newline = previous.indexOf('\n', lineStart);
+          lineStart = newline < 0 ? -1 : newline + 1;
+        }
+        if (lineStart >= 0) {
+          const newline = previous.indexOf('\n', lineStart);
+          const lineEnd = newline < 0 ? previous.length : newline;
+          const first = previous.indexOf(oldText, lineStart);
+          if (first >= lineStart && first <= lineEnd) {
+            positions.push(first);
+            const second = previous.indexOf(oldText, first + 1);
+            if (second >= 0 && second <= lineEnd) positions.push(second);
+          }
+        }
+      }
+      if (positions.length !== 1) {
+        const reason = positions.length ? 'mehrdeutig; nutze einen eindeutigen Ausschnitt oder startLine der aktuellen Datei' : 'nicht gefunden; lade die aktuelle Datei, verwende keine alte Basis und kopiere oldText exakt';
+        throw new ProjectError('Der zu ersetzende Abschnitt fehlt oder ist mehrdeutig: ' + path + ' (' + reason + ').', 409);
+      }
+      const [at] = positions;
       updated = previous.slice(0, at) + newText + previous.slice(at + oldText.length);
     } else if (operation !== 'write') {
       throw new ProjectError('Unbekannte Dateioperation.');
@@ -436,6 +483,9 @@ export async function applyActions(git, base, changes, actions, { allowedPaths }
     verifyContent(path, updated);
     if (updated === originalContent.get(path)) pending.delete(path);
     else pending.set(path, updated);
+  }
+  if (checkSyntax) for (const path of touched) {
+    if (pending.has(path)) verifyJavaScriptSyntax(path,pending.get(path));
   }
   const paths = new Set(originals.keys());
   for (const [path, content] of pending) {

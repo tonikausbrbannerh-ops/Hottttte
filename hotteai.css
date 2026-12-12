@@ -1107,10 +1107,6 @@ summary { cursor: pointer; }
   from { opacity: 0; translate: 0 13px; }
   to { opacity: 1; translate: 0 0; }
 }
-@keyframes hotte-speech-pulse {
-  0%, 100% { opacity: .55; scale: 1 .68; }
-  50% { opacity: 1; scale: 1 1; }
-}
 
 .message-enter, .welcome-enter, .chat-activity:not([hidden]) {
   animation: hotte-enter var(--motion-enter) var(--motion-curve) both;
@@ -1121,28 +1117,6 @@ details[open] > :not(summary) {
 dialog[open] {
   animation: hotte-panel-enter var(--motion-enter) var(--motion-curve) both;
 }
-#speechPreview.speech-playing { border-color: var(--accent); }
-.speech-options {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
-  column-gap: 16px;
-}
-.speech-comparison { margin-block-start: 12px; }
-.speech-comparison summary { cursor: pointer; }
-#speechNeuralProgress { width: 100%; }
-#speechPlaybackStatus.speech-playing::before {
-  content: "";
-  display: inline-block;
-  inline-size: 15px;
-  block-size: 12px;
-  margin-inline-end: 8px;
-  vertical-align: -.1em;
-  color: var(--accent);
-  background: repeating-linear-gradient(90deg, currentColor 0 2px, transparent 2px 4px);
-  border-radius: 2px;
-  animation: hotte-speech-pulse 950ms ease-in-out infinite;
-}
-
 @supports (transition-behavior: allow-discrete) {
   dialog {
     opacity: 0;

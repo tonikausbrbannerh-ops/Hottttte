@@ -130,3 +130,24 @@ test('exports the exact tracked bytes plus the release report using a verified G
     validateBlob: () => { throw new Error('Zugangsdaten gefunden'); }
   }), /Zugangsdaten gefunden/);
 });
+
+test('Core: line anchor resolves repeated exact text without fuzzy edits', async () => {
+  const {git,base}=fixture({'app.js':'call();\ncall();\ncall(); call();'});
+  const action={path:'app.js',operation:'replace',oldText:'call();',newText:'next();',startLine:2};
+  const changes=await applyActions(git,base,[],[action],{checkSyntax:true});
+  assert.equal(await fileContent(git,base,changes,'app.js'),'call();\nnext();\ncall(); call();');
+  for(const startLine of [3,4,0]) await assert.rejects(applyActions(git,base,[],[{...action,startLine}]));
+});
+
+test('Core: rejects a duplicate exported function atomically before staging', async () => {
+  const original='export function directAnswer(q){return q;}\n';
+  const {git,base}=fixture({'math.js':original});
+  const insert={path:'math.js',operation:'replace',oldText:'export function directAnswer(q){',newText:'export function statistik(){}\nexport function directAnswer(q){'};
+  const changes=await applyActions(git,base,[],[insert],{checkSyntax:true});
+  const before=await fileContent(git,base,changes,'math.js');
+  await assert.rejects(applyActions(git,base,changes,[insert],{checkSyntax:true}),{status:422});
+  assert.equal(await fileContent(git,base,changes,'math.js'),before);
+  const repair={path:'math.js',operation:'replace',oldText:'export function statistik(){}',newText:'export function statistik(){return 1;}'};
+  const fixed=await applyActions(git,base,changes,[repair],{checkSyntax:true});
+  assert.equal((await fileContent(git,base,fixed,'math.js')).match(/function statistik/g).length,1);
+});

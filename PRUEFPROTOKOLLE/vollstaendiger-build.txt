@@ -1,5 +1,0 @@
-
-> hotteai@5.0.0 build
-> python3 scripts/release.py pages && wrangler deploy --dry-run --config wrangler.json --outdir dist/worker/chat && wrangler deploy --dry-run --config wrangler.dev.json --outdir dist/worker/development
-
-sh: 1: wrangler: not found

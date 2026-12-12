@@ -11,8 +11,6 @@ const CLOSED = new Set(['review', 'clarification', 'applied', 'rolledBack', 'fai
 const REPLACE = new Set(['queued', 'planning', 'coding', 'verifying', 'repairing', 'review', 'paused', 'blocked']);
 const TEST_STATUS = {passed: 'Bestanden', failed: 'Fehlgeschlagen', unavailable: 'Nicht verfügbar', skipped: 'Übersprungen'};
 const ROLES = {user: 'Du', assistant: 'Programmieragent', tool: 'Arbeitsschritt'};
-const DICTATION_BYTES = 6 * 1024 * 1024;
-const DICTATION_MS = 60_000;
 
 function testEndpoint(raw) {
   const endpoint = new URL(raw);
@@ -63,61 +61,12 @@ function describeContext({paths = [], sourcePaths = [], contextNotes = []}) {
     ...files.map(path => path + (sources.has(path) ? ' · Quelltextauszug' : ' · Dateipfad'))].join('\n') || 'Auftrag und Projektübersicht';
 }
 
-function recordAudio(session, stream) {
-  const mimeType = ['audio/webm;codecs=opus', 'audio/mp4', 'audio/webm'].find(type => window.MediaRecorder.isTypeSupported?.(type));
-  const recorder = new window.MediaRecorder(stream, mimeType ? {mimeType} : undefined);
-  session.recorder = recorder;
-  const chunks = [];
-  let length = 0;
-  const {signal} = session.controller;
-  return new Promise((resolve, reject) => {
-    let timer;
-    function cleanup() {
-      clearTimeout(timer);
-      signal.removeEventListener('abort', abort);
-      recorder.ondataavailable = recorder.onstop = recorder.onerror = null;
-    }
-    function abort() {
-      cleanup();
-      reject(signal.reason ?? new DOMException('Abgebrochen', 'AbortError'));
-    }
-    recorder.ondataavailable = event => {
-      length += event.data.size;
-      if (length > DICTATION_BYTES) {
-        session.controller.abort(Error('Das Diktat überschreitet das Audiodateilimit.'));
-      } else if (event.data.size) chunks.push(event.data);
-    };
-    recorder.onerror = () => {
-      cleanup();
-      reject(Error('Die Mikrofonaufnahme konnte nicht abgeschlossen werden.'));
-    };
-    recorder.onstop = () => {
-      cleanup();
-      if (!length) {
-        reject(Error('Die Aufnahme enthält kein Audio.'));
-        return;
-      }
-      const type = recorder.mimeType || chunks[0]?.type || 'application/octet-stream';
-      const extension = type.includes('mp4') ? 'm4a' : type.includes('webm') ? 'webm' : 'audio';
-      resolve(new File(chunks, 'programmierauftrag.' + extension, {type}));
-    };
-    signal.addEventListener('abort', abort, {once: true});
-    try {
-      recorder.start(500);
-      timer = setTimeout(() => { if (recorder.state === 'recording') recorder.stop(); }, DICTATION_MS);
-    } catch (error) {
-      cleanup();
-      reject(error);
-    }
-  });
-}
-
-export function initLocalAgentPanel({ask, beforeChange, afterChange, saveReport, saveZip, transcribe, transcriptionReady}) {
+export function initLocalAgentPanel({ask, beforeChange, afterChange, saveReport, saveZip}) {
   const get = id => document.getElementById('devAgent' + id);
   const composer = get('Task');
   const submit = get('Submit') || get('Create').querySelector('[type=submit]');
   const drafts = new Map();
-  let projectId = '', task = null, backup = null, running = null, action = false, dictation = null, dictationStatus = '';
+  let projectId = '', task = null, backup = null, running = null, action = false;
   let readId = 0, diffId = 0, diffKey = '', messageKey = '', zipController;
   let approval = '', pendingApproval, sharing = '', allowedRunner = '';
 
@@ -152,24 +101,6 @@ export function initLocalAgentPanel({ask, beforeChange, afterChange, saveReport,
     if (details) details.textContent = pendingApproval
       ? 'Auftrag, relevante Dateipfade und begrenzte Quelltextauszüge dieses Projekts an das freigegebene Programmiermodell senden?'
       : 'Projektkontext für diesen Auftrag freigegeben · Auswahl des letzten Modellaufrufs';
-  }
-
-  function updateDictation() {
-    submit.disabled = composer.disabled || Boolean(dictation);
-    const button = get('Dictate');
-    if (!button) return;
-    const supported = typeof transcribe === 'function' && typeof window.MediaRecorder === 'function' &&
-      Boolean(navigator.mediaDevices?.getUserMedia);
-    const ready = supported && (typeof transcriptionReady !== 'function' || transcriptionReady());
-    button.hidden = !supported;
-    button.disabled = !dictation && (!projectId || running || action || !ready);
-    button.textContent = dictation?.phase === 'recording' ? 'Aufnahme beenden' : dictation ? 'Diktat abbrechen' : 'Diktieren';
-    button.title = supported && !ready ? 'Verbinde den privaten Sprachdienst mit installierter Spracherkennung.' : '';
-    const status = get('DictationStatus');
-    if (status) {
-      status.hidden = !dictationStatus;
-      status.textContent = dictationStatus;
-    }
   }
 
   function show(message = '') {
@@ -212,7 +143,7 @@ export function initLocalAgentPanel({ask, beforeChange, afterChange, saveReport,
     get('Summary').hidden = !task?.summary;
     updateTranscript();
     updateScope();
-    updateDictation();
+    submit.disabled = composer.disabled;
     const showDiff = Boolean(task?.changes?.length && task.phase === 'review');
     get('DiffWrap').hidden = !showDiff;
     if (!showDiff) { diffKey = ''; diffId++; return; }
@@ -268,69 +199,6 @@ export function initLocalAgentPanel({ask, beforeChange, afterChange, saveReport,
     });
   }
 
-  function stopDictation() {
-    if (!dictation) return;
-    const session = dictation;
-    dictation = null;
-    session.controller.abort();
-    if (session.recorder?.state === 'recording') session.recorder.stop();
-    session.stream?.getTracks().forEach(track => track.stop());
-    dictationStatus = '';
-    updateDictation();
-  }
-
-  async function dictate() {
-    if (dictation) {
-      if (dictation.phase === 'recording') {
-        dictation.phase = 'decoding';
-        dictation.recorder.stop();
-        dictationStatus = 'Diktat wird erkannt …';
-        updateDictation();
-      } else stopDictation();
-      return;
-    }
-    if (!projectId || running || action || typeof transcribe !== 'function') return;
-    if (typeof transcriptionReady === 'function' && !transcriptionReady()) return;
-    const session = {controller: new AbortController(), phase: 'asking'};
-    const {signal} = session.controller;
-    dictation = session;
-    dictationStatus = 'Mikrofon wird geöffnet …';
-    updateDictation();
-    try {
-      session.stream = await navigator.mediaDevices.getUserMedia({audio: {echoCancellation: true, noiseSuppression: true}, video: false});
-      signal.throwIfAborted();
-      session.phase = 'recording';
-      dictationStatus = 'Aufnahme läuft. Tippe auf „Aufnahme beenden“, um das Diktat einzufügen.';
-      const recorded = recordAudio(session, session.stream);
-      updateDictation();
-      const audio = await recorded;
-      session.stream.getTracks().forEach(track => track.stop());
-      signal.throwIfAborted();
-      session.phase = 'decoding';
-      dictationStatus = 'Diktat wird erkannt …';
-      updateDictation();
-      const result = await transcribe(audio, {signal});
-      signal.throwIfAborted();
-      if (dictation !== session) return;
-      const text = typeof result === 'string' ? result.trim() : '';
-      if (!text) throw Error('Im Diktat wurde keine Sprache erkannt.');
-      const value = [composer.value.trimEnd(), text].filter(Boolean).join(' ');
-      if (composer.maxLength > 0 && value.length > composer.maxLength) throw Error('Der fertige Auftrag überschreitet die Zeichengrenze.');
-      setDraft(value);
-      dictationStatus = 'Diktat eingefügt.';
-      composer.focus();
-    } catch (error) {
-      if (dictation === session) dictationStatus = error.name === 'AbortError' ? '' : error.message;
-    } finally {
-      if (session.recorder?.state === 'recording') session.recorder.stop();
-      session.stream?.getTracks().forEach(track => track.stop());
-      if (dictation === session) {
-        dictation = null;
-        updateDictation();
-      }
-    }
-  }
-
   async function reload(id = projectId) {
     const sequence = ++readId;
     if (!id) { show(); return; }
@@ -356,11 +224,10 @@ export function initLocalAgentPanel({ask, beforeChange, afterChange, saveReport,
     if (projectId) drafts.set(projectId, composer.value);
     running?.controller.abort();
     zipController?.abort();
-    stopDictation();
     settleApproval(false);
     projectId = id || '';
     task = backup = null;
-    approval = sharing = allowedRunner = dictationStatus = messageKey = '';
+    approval = sharing = allowedRunner = messageKey = '';
     setDraft(drafts.get(projectId) || '');
     show();
     await reload();
@@ -421,7 +288,7 @@ export function initLocalAgentPanel({ask, beforeChange, afterChange, saveReport,
 
   get('Create').onsubmit = async event => {
     event.preventDefault();
-    if (!projectId || running || action || dictation) return;
+    if (!projectId || running || action) return;
     const id = projectId, text = composer.value.trim();
     if (!text) return;
     const answering = task?.phase === 'clarification';
@@ -436,7 +303,6 @@ export function initLocalAgentPanel({ask, beforeChange, afterChange, saveReport,
       task = next;
       setDraft('');
       drafts.delete(id);
-      dictationStatus = '';
       if (!answering) approval = sharing = allowedRunner = '';
     } catch (error) { failure = error.message; }
     finally { action = false; if (projectId === id) show(failure); }
@@ -444,7 +310,6 @@ export function initLocalAgentPanel({ask, beforeChange, afterChange, saveReport,
   };
   if (get('ScopeAllow')) get('ScopeAllow').onclick = () => settleApproval(true);
   if (get('ScopeDeny')) get('ScopeDeny').onclick = () => settleApproval(false);
-  if (get('Dictate')) get('Dictate').onclick = () => void dictate();
   get('Pause').onclick = () => {
     if (!running || running.id !== projectId) return;
     const id = running.id;
@@ -505,6 +370,6 @@ export function initLocalAgentPanel({ask, beforeChange, afterChange, saveReport,
     }
   };
 
-  return {setProject, refresh: () => { updateDictation(); if (!running && !action) void reload(); },
-    close: () => { stopDictation(); settleApproval(false); }};
+  return {setProject, refresh: () => { submit.disabled = composer.disabled; if (!running && !action) void reload(); },
+    close: () => { settleApproval(false); }};
 }

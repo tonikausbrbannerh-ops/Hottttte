@@ -218,39 +218,6 @@ class BrowserRegression(unittest.TestCase):
     def chat_requests(self):
         return [payload for path, payload in self.requests if path == '/chat']
 
-    def mock_system_speech(self, voices):
-        # Exercise the app's selection and playback wiring without synthesizing audio.
-        self.page.add_init_script(f"""
-            (() => {{
-                const fixture = {{voices: {json.dumps(voices)}, utterances: [], cancellations: 0}};
-                const engine = new EventTarget();
-                let active = null;
-                class FakeUtterance extends EventTarget {{
-                    constructor(text) {{
-                        super();
-                        Object.assign(this, {{text, rate: 1, pitch: 1, volume: 1}});
-                    }}
-                }}
-                engine.getVoices = () => fixture.voices;
-                engine.speak = utterance => {{
-                    active = utterance;
-                    const {{text, lang, rate, pitch, volume, voice}} = utterance;
-                    fixture.utterances.push({{text, lang, rate, pitch, volume, voice: voice?.voiceURI}});
-                    const event = new Event('start');
-                    utterance.dispatchEvent(event);
-                    utterance.onstart?.(event);
-                }};
-                engine.cancel = () => {{
-                    if (active) fixture.cancellations++;
-                    active = null;
-                }};
-                Object.defineProperty(engine, 'speaking', {{get: () => Boolean(active)}});
-                Object.defineProperty(window, 'speechSynthesis', {{configurable: true, value: engine}});
-                Object.defineProperty(window, 'SpeechSynthesisUtterance', {{configurable: true, value: FakeUtterance}});
-                window.speechTest = fixture;
-            }})();
-        """)
-
     def test_existing_chats_settings_and_exports(self):
         self.open(legacy=True)
         expect(self.page.locator('#history')).to_contain_text('Bisheriges Gespräch')
@@ -389,146 +356,16 @@ class BrowserRegression(unittest.TestCase):
                             'am Entwicklungs-Worker konfigurierte Repository'):
             self.assertIn(description, system['content'])
 
-    def test_chat_context_describes_existing_voice_controls(self):
-        private_voice = 'device-voice-fixture-uri'
-        persona = 'Bevorzugte Persönlichkeit. ' * 45
-        self.page.add_init_script(f"""
-            localStorage.setItem('hotteai-v1', JSON.stringify({{
-                chats: [], memories: [], active: null,
-                settings: {{persona: {json.dumps(persona)}, speechVoice: {json.dumps(private_voice)}}}
-            }}));
-        """)
-        self.open()
-        self.send('Kannst du sprechen und kann ich deine Stimme ändern?')
+    def test_core_removes_voice_controls_but_retains_existing_chat(self):
+        self.open(legacy=True)
+        expect(self.page.locator('#messages')).to_contain_text('Bestehender Text.')
+        expect(self.page.locator('#voice, #voiceConversationOpen, #voiceConversationDialog, #speechSettingsTitle')).to_have_count(0)
+        self.send('Erkläre einen Gartenplan.')
         expect(self.page.locator('#messages')).to_contain_text(ANSWER['text'])
-        expect(self.page.get_by_role('button', name='Vorlesen', exact=True)).to_be_visible()
-        system = self.chat_requests()[0]['messages'][0]
-        self.assertEqual(system['role'], 'system')
-        for label in ('„Sprachgespräch“', '„Vorlesen“', 'autorisierten eigenen Stimme',
-                      'privaten Sprachdienst', 'eigene Aufnahme importiert oder aufgenommen',
-                      'Einstellungen & Modelle → Vorlesen', 'separate Hörproben'):
-            self.assertIn(label, system['content'])
-        self.assertLess(system['content'].index('separate Hörproben'), system['content'].index(persona))
-        self.assertNotIn(private_voice, json.dumps(self.chat_requests()))
-
-    def test_speech_settings_play_selected_voice_and_persist_controls(self):
-        self.mock_system_speech([
-            {'name': name, 'voiceURI': 'fixture-' + name.lower(), 'lang': 'de-DE', 'localService': True}
-            for name in ('Anna', 'Markus', 'Hans')
-        ])
-        self.page.set_viewport_size({'width': 390, 'height': 844})
-        self.open(legacy=True, access=False)
-        self.settings()
-        expect(self.page.locator('#speechEngine')).to_have_value('system')
-        style = self.page.locator('#speechStyle')
-        style.select_option('standard')
-        expect(self.page.locator('#speechDialect')).to_be_disabled()
-        style.select_option('hotte')
-        expect(self.page.locator('#speechDialect')).to_be_enabled()
-        voice = self.page.locator('#speechVoice')
-        voice.select_option('fixture-hans')
-        self.assertNotIn('Anna', voice.text_content())
-        values = {'speechRate': '0.85', 'speechPitch': '0.75', 'speechVolume': '0.65', 'speechDialect': '70'}
-        for control, value in values.items():
-            field = self.page.locator('#' + control)
-            field.evaluate("""(element, value) => {
-                element.value = value;
-                element.dispatchEvent(new Event('input', {bubbles: true}));
-                element.dispatchEvent(new Event('change', {bubbles: true}));
-            }""", value)
-            expect(field).to_have_value(value)
-        sample = self.page.locator('#speechSample')
-        expect(sample.locator('option')).to_have_count(3)
-        sample.select_option('explanation')
-        preview = self.page.locator('#speechPreview')
-        stop = self.page.locator('#speechStop')
-        preview.click()
-        expect(stop).to_be_enabled()
-        expect(self.page.locator('#speechPlaybackStatus')).to_be_visible()
-        spoken = self.page.evaluate('speechTest.utterances')
-        self.assertTrue(spoken)
-        self.assertIn('Kiek mal, dit geht Schritt für Schritt', ' '.join(utterance['text'] for utterance in spoken))
-        self.assertEqual(spoken[-1]['voice'], 'fixture-hans')
-        self.assertEqual(spoken[-1]['lang'], 'de-DE')
-        for parameter, control in [('rate', 'speechRate'), ('pitch', 'speechPitch'), ('volume', 'speechVolume')]:
-            self.assertAlmostEqual(spoken[-1][parameter], float(values[control]))
-        stop.click()
-        expect(stop).to_be_disabled()
-        expect(self.page.locator('#speechPlaybackStatus')).not_to_be_visible()
-        self.assertEqual(self.page.evaluate('speechTest.cancellations'), 1)
-        preview.click()
-        expect(stop).to_be_enabled()
-        self.assertGreater(len(self.page.evaluate('speechTest.utterances')), len(spoken))
-        self.close_settings()
-
-        self.page.reload()
-        self.settings()
-        expect(voice).to_have_value('fixture-hans')
-        expect(sample).to_have_value('explanation')
-        for control, value in values.items():
-            expect(self.page.locator('#' + control)).to_have_value(value)
-        self.close_settings()
-        self.page.get_by_role('button', name='Vorlesen', exact=True).click()
-        expect(self.page.locator('#voiceConversationDialog')).to_be_visible()
-        expect(self.page.locator('#voiceConversationStart')).to_be_disabled()
-        self.assertEqual(self.page.evaluate('speechTest.utterances'), [])
-        self.assertFalse(self.requests)
-
-    def test_speech_reports_missing_german_male_voice(self):
-        self.mock_system_speech([
-            {'name': 'Anna', 'voiceURI': 'fixture-anna', 'lang': 'de-DE', 'localService': True},
-            {'name': 'Alex (Male)', 'voiceURI': 'fixture-alex', 'lang': 'en-US', 'localService': True},
-        ])
-        legacy = {**LEGACY_STATE, 'settings': {**LEGACY_STATE['settings'], 'speechVoice': 'fixture-anna'}}
-        self.page.add_init_script(f"localStorage.setItem('hotteai-v1', {json.dumps(json.dumps(legacy))});")
-        self.open(access=False)
-        self.settings()
-        expect(self.page.locator('#speechPreview')).to_be_disabled()
-        unavailable = self.page.locator('#speechUnavailable')
-        expect(unavailable).to_be_visible()
-        expect(unavailable).to_contain_text(re.compile(r'keine.*(?:männlich|männerstimme)', re.I))
-        self.close_settings()
-        self.page.get_by_role('button', name='Vorlesen', exact=True).click()
-        expect(self.page.locator('#voiceConversationDialog')).to_be_visible()
-        expect(self.page.locator('#voiceConversationStart')).to_be_disabled()
-        self.assertEqual(self.page.evaluate('speechTest.utterances'), [])
-        self.assertFalse(self.requests)
-
-    def test_speech_comparison_tracks_replace_and_stop_playback(self):
-        # Verify the app's Audio calls. The bundled MP3s are tested separately.
-        self.page.add_init_script("""
-            window.speechTrackEvents = [];
-            window.Audio = class {
-                constructor(path) { this.path = path; }
-                play() {
-                    speechTrackEvents.push(['play', this.path]);
-                    this.onplaying?.();
-                    return Promise.resolve();
-                }
-                pause() { speechTrackEvents.push(['pause', this.path]); }
-            };
-        """)
-        self.open(access=False)
-        self.settings()
-        self.page.get_by_text('Neuronale Stimmen vergleichen', exact=True).click()
-        thorsten = self.page.get_by_role('button', name='Thorsten anhören', exact=True)
-        stop = self.page.locator('#speechStop')
-        status = self.page.locator('#speechPlaybackStatus')
-        thorsten.click()
-        expect(status).to_contain_text('Thorsten')
-        self.page.get_by_role('button', name='MLS-Stimme anhören', exact=True).click()
-        expect(status).to_contain_text('MLS')
-        stop.click()
-        expect(stop).to_be_disabled()
-        expect(status).not_to_be_visible()
-        thorsten.click()
-        expect(status).to_contain_text('Thorsten')
-        self.assertEqual(self.page.evaluate('speechTrackEvents'), [
-            ['play', './speech-samples/thorsten.mp3'], ['pause', './speech-samples/thorsten.mp3'],
-            ['play', './speech-samples/mls.mp3'], ['pause', './speech-samples/mls.mp3'],
-            ['play', './speech-samples/thorsten.mp3'],
-        ])
-        self.assertFalse(self.requests)
+        system = self.chat_requests()[0]['messages'][0]['content']
+        self.assertNotIn('HeyGen', system)
+        self.assertNotIn('Sprachgespräch', system)
+        expect(self.page.get_by_role('button', name='Vorlesen', exact=True)).to_have_count(0)
 
     def test_stream_disconnect_keeps_tools_and_explicitly_resumes_after_reload(self):
         checkpoint = {
@@ -602,7 +439,7 @@ class BrowserRegression(unittest.TestCase):
         expect(self.page.locator('#messages')).to_contain_text('Bestehender Text.')
         expect(self.page.locator('#research')).to_be_disabled()
         expect(self.page.locator('#imageAttach')).to_be_disabled()
-        expect(self.page.locator('#voice')).to_be_disabled()
+        expect(self.page.locator('#voice')).to_have_count(0)
         self.send('Antwort im Flugmodus')
         expect(self.page.locator('#messages')).to_contain_text('Lokale Testantwort auf: Antwort im Flugmodus')
         self.send('!rechnen 2^10; 7*13')
