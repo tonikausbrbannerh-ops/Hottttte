@@ -290,7 +290,7 @@ async function askWithSources(env,git,job,askModel,redact,input,maxTokens) {
     }
     // Never echo unvalidated model-generated parameters back to the provider.
     result=await request(' Deine vorherige Werkzeuganfrage wurde abgelehnt: '+error+
-      ' Korrigiere sie anhand der bestätigten Quellen und des vorgegebenen JSON-Formats.');
+      ' Korrigiere sie anhand der bestätigten Quellen. Wenn exakte Pfade oder Zeilen fehlen, nutze search oder list statt read. Wenn der Kontext ausreicht, liefere direkt das geforderte Ergebnisformat ohne tools. Vermische beide Formate nicht.');
   }
   throw new AgentOutputError('Ungültige Quellcodeabfrage.');
 }
@@ -322,10 +322,20 @@ export async function planWork(env,git,job,askModel,repair=false) {
   if(answer.sourceLookups)return answer;
   const {result}=answer;
   const steps=Array.isArray(result?.steps)?result.steps.map(step=>clean(redact(step),460)).filter(Boolean).slice(0,20):[];
-  const validFiles=Array.isArray(result?.files)&&result.files.length>0&&result.files.length<=FILE_LIMIT
-    &&result.files.every(file=>isEditable(file?.path)&&clean(file?.instruction,900));
-  if(!steps.length||!validFiles||new Set(result.files.map(file=>file.path)).size!==result.files.length){
-    throw new AgentOutputError('Das Modell hat keinen gültigen Entwicklungsplan geliefert.');
+  const problems=[];
+  if(!steps.length)problems.push('steps fehlt oder enthält keinen nichtleeren Text');
+  if(!Array.isArray(result?.files))problems.push('files muss ein Array sein');
+  else if(!result.files.length)problems.push('files ist leer: dieser Entwicklungsmodus verlangt mindestens eine bearbeitbare Datei');
+  else if(result.files.length>FILE_LIMIT)problems.push('files enthält mehr als '+FILE_LIMIT+' Einträge');
+  else {
+    for(const [i,file] of result.files.entries()){
+      if(!isEditable(file?.path))problems.push('files['+i+'].path ist ungültig oder geschützt; nutze nur bearbeitbare relative Pfade');
+      if(!clean(file?.instruction,900))problems.push('files['+i+'].instruction fehlt oder ist leer');
+    }
+    if(new Set(result.files.map(file=>file?.path)).size!==result.files.length)problems.push('files enthält doppelte Pfade');
+  }
+  if(problems.length){
+    throw new AgentOutputError('Das Modell hat keinen gültigen Entwicklungsplan geliefert. '+problems.slice(0,5).join('; ')+'.');
   }
   return {steps,files:result.files.map(file=>({path:file.path,instruction:clean(redact(file.instruction),900)}))};
 }

@@ -279,10 +279,14 @@ export async function searchProject(git, base, changes, query) {
 function sourceLookup(request) {
   if (request?.operation === 'read') {
     const { path, start, end, startColumn = 1 } = request;
-    if (!isSafePath(path) || isPrivatePath(path) || !Number.isSafeInteger(start) || !Number.isSafeInteger(end) ||
-        start < 1 || end < start || end - start >= 150 || end > 300_000 ||
-        !Number.isSafeInteger(startColumn) || startColumn < 1 || startColumn > MAX_FILE_BYTES + 1) {
-      throw new ProjectError('Der Dateipfad oder Zeilenbereich ist für den Quellcodezugriff ungültig.');
+    if (!isSafePath(path) || isPrivatePath(path)) {
+      throw new ProjectError('Der Dateipfad oder Zeilenbereich ist für den Quellcodezugriff ungültig. path muss ein sicherer, zugänglicher relativer Pfad sein. Nutze list oder search zur Orientierung.');
+    }
+    if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end) || start < 1 || end < start || end - start >= 150 || end > 300_000) {
+      throw new ProjectError('Der Dateipfad oder Zeilenbereich ist für den Quellcodezugriff ungültig. start und end müssen ganze JSON-Zahlen sein, 1 <= start <= end <= 300000, höchstens 150 Zeilen inklusive.');
+    }
+    if (!Number.isSafeInteger(startColumn) || startColumn < 1 || startColumn > MAX_FILE_BYTES + 1) {
+      throw new ProjectError('Der Dateipfad oder Zeilenbereich ist für den Quellcodezugriff ungültig. startColumn muss eine positive ganze JSON-Zahl im erlaubten Bereich sein.');
     }
     return { operation: 'read', path, start, end, ...(startColumn !== 1 && { startColumn }) };
   }
