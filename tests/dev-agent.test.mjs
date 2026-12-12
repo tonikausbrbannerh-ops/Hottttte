@@ -111,3 +111,37 @@ test('repository lookup validates tools before all reads, pages full metadata an
   assert.deepEqual(search.matches[0], { path: 'src/file-240.js', line: 1, text: 'export const needle = 240' });
   assert.equal(opened.length, 8);
 });
+
+test('planning diagnostics distinguish invalid fields without exposing model-supplied values', async () => {
+  const {git, job}=project({'worker.js':'export const x=1;'});
+  const valid={steps:['Änderung planen'],files:[{path:'worker.js',instruction:'Ändere x'}]};
+  const cases=[
+    [{...valid,steps:[]},/steps fehlt/],
+    [{...valid,files:null},/files muss ein Array sein/],
+    [{...valid,files:[]},/files ist leer/],
+    [{...valid,files:Array.from({length:13},(_,i)=>({path:'file-'+i+'.js',instruction:'Ändern'}))},/mehr als 12/],
+    [{...valid,files:[{path:'dev/agent.js',instruction:'Ändern'}]},/path ist ungültig oder geschützt/],
+    [{...valid,files:[{path:'worker.js',instruction:''}]},/instruction fehlt/],
+    [{...valid,files:[valid.files[0],valid.files[0]]},/doppelte Pfade/]
+  ];
+  for(const [output,expected] of cases){
+    await assert.rejects(planWork({},git,job,async()=>output),error=>
+      error instanceof AgentOutputError && expected.test(error.message) && !error.message.includes('dev/agent.js'));
+  }
+  assert.deepEqual(await planWork({},git,job,async()=>valid),valid);
+});
+
+test('source diagnostics identify path, line and column constraints without weakening them', async () => {
+  const {git,job,opened}=project({'worker.js':'export const x=1;'});
+  for(const [request,expected] of [
+    [{path:'.env',start:1,end:1},/path muss/],
+    [{path:'worker.js',start:'1',end:1},/start und end/],
+    [{path:'worker.js',start:1,end:151},/150 Zeilen/],
+    [{path:'worker.js',start:1,end:1,startColumn:0},/startColumn muss/]
+  ]){
+    await assert.rejects(lookupProjectSource(git,job.base,[],[{operation:'read',...request}]),expected);
+  }
+  assert.equal(opened.length,0);
+  const [read]=await lookupProjectSource(git,job.base,[],[{operation:'read',path:'worker.js',start:1,end:1}]);
+  assert.equal(read.text,'export const x=1;');
+});
