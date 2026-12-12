@@ -13,26 +13,20 @@ ROOT = Path(__file__).resolve().parents[1]
 DIST = ROOT / 'dist'
 PAGE_FILES = (
     'index.html', 'hotteai.css', 'hotteai-hero.webp', 'icon.png',
-    'manifest.webmanifest', 'sw.js', 'version.js', 'math.js', 'speech.js',
+    'manifest.webmanifest', 'sw.js', 'version.js', 'math.js',
     'local-model.js', 'local-model-worker.js', 'dev-ui.js', 'dev-ui.css',
-    'neural-speech.js', 'neural-speech-worker.js',
     'project-archive.js', 'local-project.js',
     'local-agent.js', 'local-agent-panel.js', 'attachments.js', 'document-readers.js',
-    'voice-conversation.js', 'voice-conversation.css', 'voice-capture-worklet.js', 'voice-profile-store.js',
-    'speech-samples/thorsten.mp3', 'speech-samples/mls.mp3', 'speech-samples/README.md',
 )
 SOURCE_FILES = (
     '.gitignore', 'README.md', 'INSTALLATION-IPHONE.md', 'CHANGELOG.md', 'LIMITS.md', 'TEST-REPORT.md',
     'package.json', 'package-lock.json',
-    'worker.js', 'voice-heygen.js', 'voice-groq.js', 'dev-worker.js', 'checkpoint.js', 'provider.js', 'wrangler.json',
-    'wrangler.dev.json', 'scripts/release.py',
+    'worker.js', 'dev-worker.js', 'checkpoint.js', 'provider.js', 'wrangler.json',
+    'wrangler.dev.json', 'scripts/release.py', 'dev/vendor/ACORN-LICENSE.txt',
     '.github/workflows/hotteai-dev-tests.yml',
     '.github/hotteai-test/Dockerfile', '.github/hotteai-test/requirements.txt',
     '.github/hotteai-test/run-isolated.sh', '.github/hotteai-test/verify-node.mjs', '.github/hotteai-test/verify-release.mjs',
     '.github/hotteai-test/build-candidate.py',
-    'voice-service/.gitignore', 'voice-service/README.md', 'voice-service/service.py', 'voice-service/engines.py',
-    'voice-service/heygen.py', 'voice-service/requirements.txt', 'voice-service/requirements-clone.txt',
-    'voice-service/test_service.py', 'voice-service/test_engines.py', 'voice-service/test_heygen.py',
     'test-service/README.md', 'test-service/server.py', 'test-service/verify-node.mjs', 'test-service/test_service.py',
 )
 

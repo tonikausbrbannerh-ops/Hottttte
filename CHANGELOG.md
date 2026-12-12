@@ -1,3 +1,15 @@
+# HotteAI – Änderungsprotokoll
+
+## 4.4.0 Core Edition
+
+- Textbasierter Kern: Sprachdienste, Mikrofon, Vorlesen, Audioressourcen und ihre spezifischen Tests entfernt.
+- Eindeutige Quellcodeabfragen, exakte Zeilenanker, Reparaturkontext und atomare JavaScript-Syntaxprüfung ergänzt.
+- Einmalige Neuplanung bei fehlenden Änderungen; Reparaturen ohne Änderungen werden nicht akzeptiert.
+- Veraltete Projektkopien entfernt, App-, Worker-, Paket- und Cache-Version vereinheitlicht.
+- Chat, Rechner, lokale Projekte, Dokumente, Gedächtnis, Anbietergrenzen und unabhängige Freigabe bleiben erhalten.
+
+## Frühere Versionen (historisch)
+
 # Änderungen in HotteAI
 
 ## 4.3.2

@@ -1,45 +1,16 @@
 const scope = self.registration.scope;
 const cachePrefix = `hotteai-shell:${scope}:`;
 const stagedPrefix = `${cachePrefix}release:`;
-const release = '4.3.2';
-const shellRevision = 'self-development-1';
+const release = '4.4.0';
+const shellRevision = 'core-1';
 const cacheName = `${stagedPrefix}${release}:${shellRevision}`;
-const speechSamples = ['./speech-samples/thorsten.mp3', './speech-samples/mls.mp3']
-  .map(path => new URL(path, scope).href);
 const shell = [
   './', './index.html', './manifest.webmanifest', './icon.png',
   './math.js', './version.js', './local-model.js', './local-model-worker.js',
-  './hotteai.css', './hotteai-hero.webp', './speech.js', './dev-ui.js', './dev-ui.css',
-  './neural-speech.js', './neural-speech-worker.js', './project-archive.js', './local-project.js',
+  './hotteai.css', './hotteai-hero.webp', './dev-ui.js', './dev-ui.css',
+  './project-archive.js', './local-project.js',
   './local-agent.js', './local-agent-panel.js', './attachments.js', './document-readers.js',
-  './voice-conversation.js', './voice-conversation.css', './voice-capture-worklet.js', './voice-profile-store.js'
-].map(path => new URL(path, scope).href).concat(speechSamples);
-
-// Safari probes audio with byte ranges even when the file comes from the offline cache.
-async function sampleRange(response, header) {
-  const range = /^bytes=(\d*)-(\d*)$/i.exec(header.trim());
-  if (!range || !(range[1] || range[2])) return response;
-
-  const audio = await response.blob();
-  const size = audio.size;
-  const start = range[1] ? Number(range[1]) : Math.max(0, size - Number(range[2]));
-  const end = range[1] && range[2] ? Math.min(Number(range[2]), size - 1) : size - 1;
-  if (start >= size || start > end) {
-    return new Response(null, {
-      status: 416,
-      headers: {'Accept-Ranges': 'bytes', 'Content-Range': `bytes */${size}`}
-    });
-  }
-  return new Response(audio.slice(start, end + 1), {
-    status: 206,
-    headers: {
-      'Accept-Ranges': 'bytes',
-      'Content-Length': String(end - start + 1),
-      'Content-Range': `bytes ${start}-${end}/${size}`,
-      'Content-Type': response.headers.get('Content-Type') || 'audio/mpeg'
-    }
-  });
-}
+].map(path => new URL(path, scope).href);
 
 async function prepareShell() {
   const previous = await caches.keys();
@@ -106,7 +77,6 @@ self.addEventListener('fetch', event => {
     // Keep HTML and its modules on the installed release until the next shell is ready.
     const stored = await cache.match(url.href);
     if (!stored) return fetch(request);
-    const range = request.headers.get('Range');
-    return range && speechSamples.includes(url.href) ? sampleRange(stored, range) : stored;
+    return stored;
   })());
 });

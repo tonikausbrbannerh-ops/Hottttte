@@ -5,5 +5,3 @@
 .dev.vars*
 .env*
 __pycache__/
-!/dist/pages/voice-conversation.css
-
